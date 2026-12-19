@@ -1,9 +1,36 @@
 class_name Player
 extends CharacterBody2D
-## Player, Weapon & Overdrive contract stub (Slice 0 #02).
-## Full movement, Dash i-frames, and Shove-Parry land in #05; Pulse Carbine & Overdrive in #06.
+## Player movement, Dash i-frames, and Shove-Parry cone (Slice 1 #05).
+## Pulse Carbine, Active Reload arc, and Overdrive decay land in #06.
 
 const GROUP_NAME: StringName = &"player"
+
+const LAYER_ENEMIES: int = 4
+const LAYER_ENEMY_PROJECTILES: int = 16
+const LAYER_DESTRUCTIBLE: int = 32
+const SHOVE_QUERY_MASK: int = LAYER_ENEMIES | LAYER_ENEMY_PROJECTILES | LAYER_DESTRUCTIBLE
+const SHOVE_MAX_RESULTS: int = 64
+
+const OVERDRIVE_SPEED_BONUS: Array[float] = [0.0, 0.04, 0.08, 0.12, 0.15]
+
+const DASH_AFTERIMAGE_INTERVAL: float = 0.04
+const DASH_AFTERIMAGE_LIFETIME: float = 0.18
+const DASH_AFTERIMAGE_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.55)
+
+const SHOVE_KNOCKBACK_SPEED: float = 420.0
+const SHOVE_STAGGER_DAMAGE: float = 5.0
+const PARRY_PROJECTILE_SPEED_MULT: float = 1.8
+const PARRY_PROJECTILE_DAMAGE_MULT: float = 3.0
+const PARRY_AMMO_REFILL_RATIO: float = 0.25
+const PARRY_OVERDRIVE_BONUS: float = 0.75
+
+const SHOVE_CONE_SEGMENTS: int = 16
+const SHOVE_VISUAL_LIFETIME: float = 0.16
+const PARRY_VISUAL_LIFETIME: float = 0.22
+const SHOVE_CONE_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.40)
+const SHOVE_OUTLINE_COLOR: Color = Color(0.4, 0.98, 1.0, 0.92)
+const PARRY_CONE_COLOR: Color = Color(1.0, 1.0, 1.0, 0.72)
+const PARRY_OUTLINE_COLOR: Color = Color(0.0, 0.960784, 1.0, 1.0)
 
 @export_group("Health")
 @export var max_hp: float = 100.0
@@ -26,14 +53,141 @@ const GROUP_NAME: StringName = &"player"
 var current_hp: float = 100.0
 var overdrive_multiplier: float = 1.0
 var is_dead: bool = false
+var aim_direction: Vector2 = Vector2.RIGHT
+
 var _invulnerable: bool = false
 var _current_ammo: int = 24
 var _max_ammo: int = 24
+
+var _virtual_move_input: Vector2 = Vector2.ZERO
+var _virtual_aim_active: bool = false
+var _virtual_aim_direction: Vector2 = Vector2.RIGHT
+
+var _base_collision_mask: int = 37
+var _is_dashing: bool = false
+var _dash_direction: Vector2 = Vector2.RIGHT
+var _dash_timer: float = 0.0
+var _iframe_timer: float = 0.0
+var _dash_cooldown_timer: float = 0.0
+var _dash_afterimage_timer: float = 0.0
+
+var _shove_cooldown_timer: float = 0.0
+var _parry_window_timer: float = 0.0
+var _active_shove_direction: Vector2 = Vector2.RIGHT
+var _parry_landed_this_shove: bool = false
+var _shove_hit_ids: Dictionary = {}
+
+var _shove_query_shape: CircleShape2D = CircleShape2D.new()
+var _shove_query_params: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+var _cone_tween: Tween = null
+
+@onready var _body_polygon: Polygon2D = get_node_or_null("BodyPolygon") as Polygon2D
+@onready var _shove_cone_visual: Polygon2D = get_node_or_null("ShoveConeVisual") as Polygon2D
+@onready var _shove_cone_outline: Line2D = get_node_or_null("ShoveConeVisual/ShoveConeOutline") as Line2D
 
 
 func _ready() -> void:
 	add_to_group(GROUP_NAME)
 	current_hp = max_hp
+	_base_collision_mask = collision_mask
+
+	_shove_query_shape.radius = shove_radius
+	_shove_query_params.shape = _shove_query_shape
+	_shove_query_params.collision_mask = SHOVE_QUERY_MASK
+	_shove_query_params.collide_with_bodies = true
+	_shove_query_params.collide_with_areas = true
+	_shove_query_params.exclude = [get_rid()]
+
+	_rebuild_shove_cone_geometry()
+
+
+func _physics_process(delta: float) -> void:
+	if is_dead:
+		velocity = Vector2.ZERO
+		return
+
+	_update_timers(delta)
+	_update_aim_direction()
+
+	var move_input: Vector2 = _get_move_input()
+
+	if Input.is_action_just_pressed("dash"):
+		var dash_dir: Vector2 = move_input if move_input.length_squared() > 0.0001 else aim_direction
+		perform_dash(dash_dir)
+
+	if Input.is_action_just_pressed("shove_parry"):
+		perform_shove_parry(aim_direction)
+
+	if _is_dashing:
+		var dash_speed: float = dash_distance / maxf(dash_duration, 0.001)
+		velocity = _dash_direction * dash_speed
+		_dash_afterimage_timer -= delta
+		if _dash_afterimage_timer <= 0.0:
+			_dash_afterimage_timer = DASH_AFTERIMAGE_INTERVAL
+			_spawn_dash_afterimage()
+	else:
+		velocity = move_input * get_effective_move_speed()
+
+	move_and_slide()
+
+	if _parry_window_timer > 0.0:
+		_evaluate_shove_parry_cone(false)
+		_parry_window_timer = maxf(_parry_window_timer - delta, 0.0)
+
+	if _shove_cone_visual != null and _shove_cone_visual.visible:
+		_shove_cone_visual.rotation = _active_shove_direction.angle() - rotation
+
+
+func _update_timers(delta: float) -> void:
+	if _dash_cooldown_timer > 0.0:
+		_dash_cooldown_timer = maxf(_dash_cooldown_timer - delta, 0.0)
+
+	if _shove_cooldown_timer > 0.0:
+		_shove_cooldown_timer = maxf(_shove_cooldown_timer - delta, 0.0)
+
+	if _iframe_timer > 0.0:
+		_iframe_timer = maxf(_iframe_timer - delta, 0.0)
+	_invulnerable = _iframe_timer > 0.0
+
+	if _is_dashing:
+		_dash_timer = maxf(_dash_timer - delta, 0.0)
+		if _dash_timer <= 0.0:
+			_end_dash()
+
+
+func _get_move_input() -> Vector2:
+	if _virtual_move_input.length_squared() > 0.0001:
+		return _virtual_move_input
+	return Input.get_vector("move_left", "move_right", "move_up", "move_down")
+
+
+func _update_aim_direction() -> void:
+	if _virtual_aim_active:
+		aim_direction = _virtual_aim_direction
+	elif is_inside_tree() and get_viewport() != null:
+		var to_mouse: Vector2 = get_global_mouse_position() - global_position
+		if to_mouse.length_squared() > 0.0001:
+			aim_direction = to_mouse.normalized()
+	rotation = aim_direction.angle()
+
+
+func set_virtual_move_input(vec: Vector2) -> void:
+	_virtual_move_input = vec.limit_length(1.0)
+
+
+func set_virtual_aim_direction(dir: Vector2) -> void:
+	if dir.length_squared() > 0.0001:
+		_virtual_aim_active = true
+		_virtual_aim_direction = dir.normalized()
+		aim_direction = _virtual_aim_direction
+		rotation = aim_direction.angle()
+	else:
+		_virtual_aim_active = false
+
+
+func get_effective_move_speed() -> float:
+	var tier: int = clampi(int(floor(overdrive_multiplier)), 1, 5)
+	return base_move_speed * (1.0 + OVERDRIVE_SPEED_BONUS[tier - 1])
 
 
 func take_damage(amount: float, source_position: Vector2 = Vector2.ZERO) -> void:
@@ -45,20 +199,288 @@ func take_damage(amount: float, source_position: Vector2 = Vector2.ZERO) -> void
 	set_overdrive(overdrive_multiplier - 1.0)
 	if current_hp <= 0.0:
 		is_dead = true
+		_parry_window_timer = 0.0
+		_iframe_timer = 0.0
+		_invulnerable = false
+		if _is_dashing:
+			_end_dash()
+		velocity = Vector2.ZERO
 		EventBus.player_died.emit()
 
 
 func perform_dash(direction: Vector2) -> void:
-	EventBus.dash_triggered.emit(global_position, direction.normalized())
+	if not can_dash():
+		return
+
+	var move_input: Vector2 = _get_move_input()
+	var resolved_dir: Vector2 = direction
+	if resolved_dir.length_squared() <= 0.0001:
+		resolved_dir = move_input if move_input.length_squared() > 0.0001 else aim_direction
+	if resolved_dir.length_squared() <= 0.0001:
+		resolved_dir = Vector2.RIGHT
+	else:
+		resolved_dir = resolved_dir.normalized()
+
+	_base_collision_mask = collision_mask
+	collision_mask = _base_collision_mask & ~LAYER_ENEMIES
+
+	_is_dashing = true
+	_dash_direction = resolved_dir
+	_dash_timer = dash_duration
+	_iframe_timer = maxf(_iframe_timer, dash_iframes)
+	_invulnerable = _iframe_timer > 0.0
+	_dash_cooldown_timer = dash_cooldown
+	_dash_afterimage_timer = DASH_AFTERIMAGE_INTERVAL
+
+	_spawn_dash_afterimage()
+	EventBus.dash_triggered.emit(global_position, _dash_direction)
+
+
+func _end_dash() -> void:
+	_is_dashing = false
+	collision_mask = _base_collision_mask
+
+
+func _spawn_dash_afterimage() -> void:
+	var parent: Node = get_parent()
+	if parent == null:
+		return
+
+	var ghost := Polygon2D.new()
+	if _body_polygon != null and _body_polygon.polygon.size() >= 3:
+		ghost.polygon = _body_polygon.polygon
+	else:
+		ghost.polygon = PackedVector2Array([
+			Vector2(16, 0),
+			Vector2(-12, -12),
+			Vector2(-6, 0),
+			Vector2(-12, 12),
+		])
+	ghost.color = DASH_AFTERIMAGE_COLOR
+	parent.add_child(ghost)
+	ghost.global_position = global_position
+	ghost.global_rotation = global_rotation
+	ghost.z_index = z_index - 1
+
+	var tween: Tween = ghost.create_tween()
+	tween.tween_property(ghost, "modulate:a", 0.0, DASH_AFTERIMAGE_LIFETIME)
+	tween.tween_callback(ghost.queue_free)
+
+
+func reset_dash_cooldown() -> void:
+	_dash_cooldown_timer = 0.0
+
+
+func can_dash() -> bool:
+	return not is_dead and not _is_dashing and _dash_cooldown_timer <= 0.0
+
+
+func is_dashing() -> bool:
+	return _is_dashing
+
+
+func get_dash_cooldown_remaining() -> float:
+	return _dash_cooldown_timer
 
 
 func perform_shove_parry(direction: Vector2) -> void:
-	EventBus.shove_triggered.emit(global_position, direction.normalized())
+	if is_dead or _shove_cooldown_timer > 0.0:
+		return
+
+	var resolved_dir: Vector2 = direction
+	if resolved_dir.length_squared() <= 0.0001:
+		resolved_dir = aim_direction
+	if resolved_dir.length_squared() <= 0.0001:
+		resolved_dir = Vector2.RIGHT
+	else:
+		resolved_dir = resolved_dir.normalized()
+
+	_active_shove_direction = resolved_dir
+	_shove_cooldown_timer = shove_cooldown
+	_parry_window_timer = parry_window
+	_parry_landed_this_shove = false
+	_shove_hit_ids.clear()
+
+	EventBus.shove_triggered.emit(global_position, _active_shove_direction)
+	_flash_shove_cone(false)
+	_evaluate_shove_parry_cone(true)
+
+
+func _evaluate_shove_parry_cone(allow_normal_shove: bool) -> void:
+	if not is_inside_tree():
+		return
+	var world_2d: World2D = get_world_2d()
+	if world_2d == null:
+		return
+
+	_shove_query_shape.radius = shove_radius
+	_shove_query_params.transform = Transform2D(0.0, global_position)
+	_shove_query_params.collision_mask = SHOVE_QUERY_MASK
+	_shove_query_params.exclude = [get_rid()]
+
+	var results: Array[Dictionary] = world_2d.direct_space_state.intersect_shape(
+		_shove_query_params,
+		SHOVE_MAX_RESULTS
+	)
+	if results.is_empty():
+		return
+
+	var half_angle_rad: float = deg_to_rad(shove_arc_degrees * 0.5)
+	var cos_half_angle: float = cos(half_angle_rad)
+
+	var candidates: Array[Dictionary] = []
+	for result in results:
+		var target: Node = result.get("collider") as Node
+		if target == null or target == self or not is_instance_valid(target):
+			continue
+		if not (target is Node2D):
+			continue
+
+		var target_id: int = target.get_instance_id()
+		if _shove_hit_ids.has(target_id):
+			continue
+
+		var target_node := target as Node2D
+		var to_target: Vector2 = target_node.global_position - global_position
+		var push_dir: Vector2 = _active_shove_direction
+		if to_target.length_squared() > 0.0001:
+			push_dir = to_target.normalized()
+			if _active_shove_direction.dot(push_dir) < cos_half_angle:
+				continue
+
+		candidates.append({
+			"target": target,
+			"id": target_id,
+			"push_dir": push_dir,
+		})
+
+	if candidates.is_empty():
+		return
+
+	# Pass 1: Parryable melee enemies and enemy projectiles always take priority
+	# before any normal shove (e.g. HazardNode.on_shoved -> synchronous detonate()).
+	if _parry_window_timer > 0.0:
+		for candidate in candidates:
+			var target: Node = candidate["target"] as Node
+			if not is_instance_valid(target):
+				continue
+			var target_id: int = candidate["id"] as int
+			if _shove_hit_ids.has(target_id):
+				continue
+
+			if target.has_method("is_parryable") and target.is_parryable():
+				_shove_hit_ids[target_id] = true
+				if target.has_method("on_parried"):
+					target.on_parried(_active_shove_direction)
+				if not _parry_landed_this_shove:
+					_parry_landed_this_shove = true
+					notify_parry_landed(target, _active_shove_direction)
+				continue
+
+			if target is Projectile and target.is_parryable and target.faction == Projectile.OwnerFaction.ENEMY:
+				_shove_hit_ids[target_id] = true
+				target.reflect(
+					_active_shove_direction,
+					PARRY_PROJECTILE_SPEED_MULT,
+					PARRY_PROJECTILE_DAMAGE_MULT
+				)
+				if not _parry_landed_this_shove:
+					_parry_landed_this_shove = true
+					notify_parry_landed(target, _active_shove_direction)
+
+	# Pass 2: Normal shove on trigger frame for remaining non-parryable targets.
+	if not allow_normal_shove:
+		return
+
+	for candidate in candidates:
+		var target: Node = candidate["target"] as Node
+		if not is_instance_valid(target):
+			continue
+		var target_id: int = candidate["id"] as int
+		if _shove_hit_ids.has(target_id):
+			continue
+		var push_dir: Vector2 = candidate["push_dir"] as Vector2
+
+		if target is EnemyBase:
+			if target.is_dead:
+				continue
+			_shove_hit_ids[target_id] = true
+			target.apply_knockback(push_dir * SHOVE_KNOCKBACK_SPEED, SHOVE_STAGGER_DAMAGE)
+		elif target.has_method("on_shoved"):
+			_shove_hit_ids[target_id] = true
+			target.on_shoved(push_dir)
+		elif target.is_in_group(&"destructible") and target.has_method("take_damage"):
+			_shove_hit_ids[target_id] = true
+			target.take_damage(SHOVE_STAGGER_DAMAGE, push_dir, false)
 
 
 func notify_parry_landed(parried_target: Node, direction: Vector2) -> void:
-	EventBus.parry_landed.emit(global_position, direction.normalized(), parried_target)
-	set_overdrive(overdrive_multiplier + 0.75)
+	var dir: Vector2 = direction.normalized() if direction.length_squared() > 0.0001 else _active_shove_direction
+	EventBus.parry_landed.emit(global_position, dir, parried_target)
+	reset_dash_cooldown()
+	_shove_cooldown_timer = minf(_shove_cooldown_timer, parry_refund_cooldown)
+	_current_ammo = mini(_current_ammo + ceili(float(_max_ammo) * PARRY_AMMO_REFILL_RATIO), _max_ammo)
+	EventBus.ammo_changed.emit(_current_ammo, _max_ammo, false)
+	set_overdrive(overdrive_multiplier + PARRY_OVERDRIVE_BONUS)
+	_active_shove_direction = dir
+	_flash_shove_cone(true)
+
+
+func get_shove_cooldown_remaining() -> float:
+	return _shove_cooldown_timer
+
+
+func is_parry_window_active() -> bool:
+	return _parry_window_timer > 0.0
+
+
+func _rebuild_shove_cone_geometry() -> void:
+	if _shove_cone_visual == null:
+		return
+
+	var half_angle: float = deg_to_rad(shove_arc_degrees * 0.5)
+	var poly := PackedVector2Array()
+	poly.append(Vector2.ZERO)
+
+	var arc_points := PackedVector2Array()
+	for i in range(SHOVE_CONE_SEGMENTS + 1):
+		var t: float = float(i) / float(SHOVE_CONE_SEGMENTS)
+		var angle: float = lerpf(-half_angle, half_angle, t)
+		var pt := Vector2.from_angle(angle) * shove_radius
+		poly.append(pt)
+		arc_points.append(pt)
+
+	_shove_cone_visual.polygon = poly
+	if _shove_cone_outline != null:
+		_shove_cone_outline.points = arc_points
+
+
+func _flash_shove_cone(is_parry: bool) -> void:
+	if _shove_cone_visual == null:
+		return
+
+	_rebuild_shove_cone_geometry()
+	if _cone_tween != null and _cone_tween.is_valid():
+		_cone_tween.kill()
+
+	_shove_cone_visual.rotation = _active_shove_direction.angle() - rotation
+	_shove_cone_visual.color = PARRY_CONE_COLOR if is_parry else SHOVE_CONE_COLOR
+	if _shove_cone_outline != null:
+		_shove_cone_outline.default_color = PARRY_OUTLINE_COLOR if is_parry else SHOVE_OUTLINE_COLOR
+
+	_shove_cone_visual.scale = Vector2(0.95, 0.95) if is_parry else Vector2(0.85, 0.85)
+	_shove_cone_visual.modulate.a = 1.0
+	_shove_cone_visual.visible = true
+
+	var target_scale: Vector2 = Vector2(1.22, 1.22) if is_parry else Vector2(1.05, 1.05)
+	var duration: float = PARRY_VISUAL_LIFETIME if is_parry else SHOVE_VISUAL_LIFETIME
+
+	_cone_tween = create_tween()
+	_cone_tween.set_parallel(true)
+	_cone_tween.tween_property(_shove_cone_visual, "scale", target_scale, duration)
+	_cone_tween.tween_property(_shove_cone_visual, "modulate:a", 0.0, duration)
+	_cone_tween.set_parallel(false)
+	_cone_tween.tween_callback(_shove_cone_visual.hide)
 
 
 func trigger_active_reload(result: StringName) -> void:

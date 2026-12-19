@@ -1,0 +1,111 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/arena/test_arena.gd" id="1_arena"]
+[ext_resource type="PackedScene" path="res://scenes/arena/destructible_cover.tscn" id="2_cover"]
+[ext_resource type="PackedScene" path="res://scenes/arena/hazard_node.tscn" id="3_hazard"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_horiz"]
+size = Vector2(1792, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_vert"]
+size = Vector2(64, 1024)
+
+[sub_resource type="NavigationPolygon" id="NavigationPolygon_arena"]
+
+[node name="TestArena" type="Node2D"]
+script = ExtResource("1_arena")
+
+[node name="NavigationRegion2D" type="NavigationRegion2D" parent="."]
+navigation_polygon = SubResource("NavigationPolygon_arena")
+
+[node name="PerimeterWalls" type="Node2D" parent="NavigationRegion2D"]
+
+[node name="WallTop" type="StaticBody2D" parent="NavigationRegion2D/PerimeterWalls"]
+position = Vector2(896, 32)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="NavigationRegion2D/PerimeterWalls/WallTop"]
+shape = SubResource("RectangleShape2D_wall_horiz")
+
+[node name="Polygon2D" type="Polygon2D" parent="NavigationRegion2D/PerimeterWalls/WallTop"]
+color = Color(0.101961, 0.133333, 0.2, 1)
+polygon = PackedVector2Array(-896, -32, 896, -32, 896, 32, -896, 32)
+
+[node name="TrimLine" type="Line2D" parent="NavigationRegion2D/PerimeterWalls/WallTop"]
+width = 2.0
+default_color = Color(0.168627, 0.219608, 0.321569, 1)
+points = PackedVector2Array(-832, 32, 832, 32)
+
+[node name="WallBottom" type="StaticBody2D" parent="NavigationRegion2D/PerimeterWalls"]
+position = Vector2(896, 1120)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="NavigationRegion2D/PerimeterWalls/WallBottom"]
+shape = SubResource("RectangleShape2D_wall_horiz")
+
+[node name="Polygon2D" type="Polygon2D" parent="NavigationRegion2D/PerimeterWalls/WallBottom"]
+color = Color(0.101961, 0.133333, 0.2, 1)
+polygon = PackedVector2Array(-896, -32, 896, -32, 896, 32, -896, 32)
+
+[node name="TrimLine" type="Line2D" parent="NavigationRegion2D/PerimeterWalls/WallBottom"]
+width = 2.0
+default_color = Color(0.168627, 0.219608, 0.321569, 1)
+points = PackedVector2Array(-832, -32, 832, -32)
+
+[node name="WallLeft" type="StaticBody2D" parent="NavigationRegion2D/PerimeterWalls"]
+position = Vector2(32, 576)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="NavigationRegion2D/PerimeterWalls/WallLeft"]
+shape = SubResource("RectangleShape2D_wall_vert")
+
+[node name="Polygon2D" type="Polygon2D" parent="NavigationRegion2D/PerimeterWalls/WallLeft"]
+color = Color(0.101961, 0.133333, 0.2, 1)
+polygon = PackedVector2Array(-32, -512, 32, -512, 32, 512, -32, 512)
+
+[node name="TrimLine" type="Line2D" parent="NavigationRegion2D/PerimeterWalls/WallLeft"]
+width = 2.0
+default_color = Color(0.168627, 0.219608, 0.321569, 1)
+points = PackedVector2Array(32, -512, 32, 512)
+
+[node name="WallRight" type="StaticBody2D" parent="NavigationRegion2D/PerimeterWalls"]
+position = Vector2(1760, 576)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="NavigationRegion2D/PerimeterWalls/WallRight"]
+shape = SubResource("RectangleShape2D_wall_vert")
+
+[node name="Polygon2D" type="Polygon2D" parent="NavigationRegion2D/PerimeterWalls/WallRight"]
+color = Color(0.101961, 0.133333, 0.2, 1)
+polygon = PackedVector2Array(-32, -512, 32, -512, 32, 512, -32, 512)
+
+[node name="TrimLine" type="Line2D" parent="NavigationRegion2D/PerimeterWalls/WallRight"]
+width = 2.0
+default_color = Color(0.168627, 0.219608, 0.321569, 1)
+points = PackedVector2Array(-32, -512, -32, 512)
+
+[node name="Covers" type="Node2D" parent="NavigationRegion2D"]
+
+[node name="CoverNW" parent="NavigationRegion2D/Covers" instance=ExtResource("2_cover")]
+position = Vector2(576, 384)
+
+[node name="CoverNE" parent="NavigationRegion2D/Covers" instance=ExtResource("2_cover")]
+position = Vector2(1216, 384)
+
+[node name="CoverSW" parent="NavigationRegion2D/Covers" instance=ExtResource("2_cover")]
+position = Vector2(576, 768)
+
+[node name="CoverSE" parent="NavigationRegion2D/Covers" instance=ExtResource("2_cover")]
+position = Vector2(1216, 768)
+
+[node name="Hazards" type="Node2D" parent="NavigationRegion2D"]
+
+[node name="HazardWest" parent="NavigationRegion2D/Hazards" instance=ExtResource("3_hazard")]
+position = Vector2(512, 512)
+
+[node name="HazardEast" parent="NavigationRegion2D/Hazards" instance=ExtResource("3_hazard")]
+position = Vector2(1280, 640)
