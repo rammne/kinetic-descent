@@ -11,6 +11,7 @@ export_credentials.cfg
 
 # Personal developer sandboxes (per Developer Guidelines)
 sandboxes/
+ram-test/
 
 # OS / Editor junk
 .DS_Store
