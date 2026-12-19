@@ -1,0 +1,47 @@
+class_name Swarmer
+extends EnemyBase
+
+const FLANK_RANGE: float = 300.0
+const CONTACT_RADIUS: float = 28.0
+
+@export var contact_damage: float = 8.0
+@export var attack_cooldown_duration: float = 0.8
+
+var flank_offset_deg: float = 0.0
+var _attack_cooldown: float = 0.0
+
+
+func _ready() -> void:
+	super._ready()
+	flank_offset_deg = RunState.floor_rng.randf_range(-60.0, 60.0)
+
+
+func _physics_process(delta: float) -> void:
+	if is_dead:
+		return
+	_try_contact_attack()
+	_attack_cooldown = maxf(_attack_cooldown - delta, 0.0)
+	super._physics_process(delta)
+
+
+func _compute_move_velocity(_delta: float) -> Vector2:
+	var player := _get_player()
+	if player == null:
+		return Vector2.ZERO
+	var dir: Vector2 = global_position.direction_to(player.global_position)
+	var dist: float = global_position.distance_to(player.global_position)
+	var factor: float = clampf(dist / FLANK_RANGE, 0.0, 1.0)
+	dir = dir.rotated(deg_to_rad(flank_offset_deg) * factor)
+	return dir * move_speed
+
+
+func _try_contact_attack() -> void:
+	if not can_deal_damage() or _attack_cooldown > 0.0:
+		return
+	var player := _get_player()
+	if player == null:
+		return
+	if global_position.distance_to(player.global_position) > CONTACT_RADIUS:
+		return
+	player.take_damage(contact_damage, global_position)
+	_attack_cooldown = attack_cooldown_duration
