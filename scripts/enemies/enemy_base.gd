@@ -4,6 +4,7 @@ extends CharacterBody2D
 ## Subclassed by Swarmer & Pouncer (#07) and Spitter & Bulwark (#11).
 
 const GROUP_NAME: StringName = &"enemies"
+const KNOCKBACK_DECEL: float = 1300.0
 
 @export_group("Identity")
 @export var archetype: StringName = &"swarmer"
@@ -31,6 +32,9 @@ func _ready() -> void:
 	max_hp = base_hp
 	current_hp = max_hp
 	spawn_grace_timer = spawn_grace_duration
+
+func _get_player() -> Player:
+	return get_tree().get_first_node_in_group(&"player") as Player
 
 
 func apply_floor_scaling(hp_multiplier: float) -> void:
@@ -77,3 +81,20 @@ func die() -> void:
 	is_dead = true
 	EventBus.enemy_died.emit(self, archetype, global_position, base_points)
 	queue_free()
+
+func _compute_move_velocity(_delta: float) -> Vector2:
+	return Vector2.ZERO
+
+func _physics_process(delta: float) -> void:
+	if is_dead:
+		return
+	spawn_grace_timer = maxf(spawn_grace_timer - delta, 0.0)
+	stun_timer = maxf(stun_timer - delta, 0.0)
+	shoved_timer = maxf(shoved_timer - delta, 0.0)
+	blink_mark_timer = maxf(blink_mark_timer - delta, 0.0)
+	_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, KNOCKBACK_DECEL * delta)
+	var steer: Vector2 = Vector2.ZERO
+	if stun_timer <= 0.0 and shoved_timer <= 0.0:
+		steer = _compute_move_velocity(delta)
+	velocity = steer + _knockback_velocity
+	move_and_slide()
