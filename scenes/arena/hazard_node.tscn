@@ -1,0 +1,44 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/arena/hazard_node.gd" id="1_hazard"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 20.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_sensor"]
+radius = 30.0
+
+[node name="HazardNode" type="StaticBody2D" groups=["destructible", "hazards"]]
+collision_layer = 32
+collision_mask = 0
+script = ExtResource("1_hazard")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="ContactSensor" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 4
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ContactSensor"]
+shape = SubResource("CircleShape2D_sensor")
+
+[node name="VisualRoot" type="Node2D" parent="."]
+
+[node name="OuterDiamond" type="Polygon2D" parent="VisualRoot"]
+color = Color(1, 0.584314, 0, 1)
+polygon = PackedVector2Array(0, -26, 26, 0, 0, 26, -26, 0)
+
+[node name="MidDiamond" type="Polygon2D" parent="VisualRoot"]
+color = Color(1, 0.690196, 0, 1)
+polygon = PackedVector2Array(0, -19, 19, 0, 0, 19, -19, 0)
+
+[node name="RimLine" type="Line2D" parent="VisualRoot"]
+closed = true
+width = 2.0
+default_color = Color(1, 0.9, 0.55, 0.95)
+points = PackedVector2Array(0, -26, 26, 0, 0, 26, -26, 0)
+
+[node name="CorePolygon" type="Polygon2D" parent="VisualRoot"]
+color = Color(1, 0.95, 0.72, 1)
+polygon = PackedVector2Array(0, -10, 10, 0, 0, 10, -10, 0)
