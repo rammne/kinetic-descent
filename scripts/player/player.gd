@@ -1,9 +1,11 @@
 class_name Player
 extends CharacterBody2D
-## Player movement, Dash i-frames, and Shove-Parry cone (Slice 1 #05).
-## Pulse Carbine, Active Reload arc, and Overdrive decay land in #06.
+## Player movement, Dash i-frames, Shove-Parry cone (#05), and Pulse Carbine /
+## OverdriveSystem integration (#06).
 
 const GROUP_NAME: StringName = &"player"
+const WeaponPulseCarbineScript = preload("res://scripts/combat/weapon_pulse_carbine.gd")
+const OverdriveSystemScript = preload("res://scripts/combat/overdrive_system.gd")
 
 const LAYER_ENEMIES: int = 4
 const LAYER_ENEMY_PROJECTILES: int = 16
@@ -62,6 +64,7 @@ var _max_ammo: int = 24
 var _virtual_move_input: Vector2 = Vector2.ZERO
 var _virtual_aim_active: bool = false
 var _virtual_aim_direction: Vector2 = Vector2.RIGHT
+var _virtual_fire_pressed: bool = false
 
 var _base_collision_mask: int = 37
 var _is_dashing: bool = false
@@ -81,6 +84,9 @@ var _shove_query_shape: CircleShape2D = CircleShape2D.new()
 var _shove_query_params: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
 var _cone_tween: Tween = null
 
+@onready var weapon: WeaponPulseCarbineScript = get_node_or_null("WeaponPulseCarbine") as WeaponPulseCarbineScript
+@onready var overdrive_system: OverdriveSystemScript = get_node_or_null("OverdriveSystem") as OverdriveSystemScript
+@onready var _muzzle: Node2D = get_node_or_null("Muzzle") as Node2D
 @onready var _body_polygon: Polygon2D = get_node_or_null("BodyPolygon") as Polygon2D
 @onready var _shove_cone_visual: Polygon2D = get_node_or_null("ShoveConeVisual") as Polygon2D
 @onready var _shove_cone_outline: Line2D = get_node_or_null("ShoveConeVisual/ShoveConeOutline") as Line2D
@@ -98,16 +104,34 @@ func _ready() -> void:
 	_shove_query_params.collide_with_areas = true
 	_shove_query_params.exclude = [get_rid()]
 
+	if not EventBus.overdrive_changed.is_connected(_on_overdrive_changed):
+		EventBus.overdrive_changed.connect(_on_overdrive_changed)
+
+	if overdrive_system != null:
+		overdrive_multiplier = overdrive_system.get_multiplier()
+
+	if weapon != null:
+		weapon.set_muzzle(_muzzle)
+		weapon.set_aim_direction(aim_direction)
+
 	_rebuild_shove_cone_geometry()
 
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		velocity = Vector2.ZERO
+		if weapon != null:
+			weapon.set_firing(false)
 		return
 
 	_update_timers(delta)
 	_update_aim_direction()
+
+	if weapon != null:
+		weapon.set_aim_direction(aim_direction)
+		weapon.set_firing(Input.is_action_pressed("fire") or _virtual_fire_pressed)
+		if Input.is_action_just_pressed("reload"):
+			weapon.request_reload()
 
 	var move_input: Vector2 = _get_move_input()
 
@@ -185,6 +209,18 @@ func set_virtual_aim_direction(dir: Vector2) -> void:
 		_virtual_aim_active = false
 
 
+func set_virtual_fire_pressed(pressed: bool) -> void:
+	_virtual_fire_pressed = pressed
+	if weapon != null:
+		weapon.set_firing(pressed and not is_dead)
+
+
+func request_reload() -> void:
+	if is_dead or weapon == null:
+		return
+	weapon.request_reload()
+
+
 func get_effective_move_speed() -> float:
 	var tier: int = clampi(int(floor(overdrive_multiplier)), 1, 5)
 	return base_move_speed * (1.0 + OVERDRIVE_SPEED_BONUS[tier - 1])
@@ -195,8 +231,9 @@ func take_damage(amount: float, source_position: Vector2 = Vector2.ZERO) -> void
 		return
 	current_hp = maxf(current_hp - amount, 0.0)
 	EventBus.player_damaged.emit(amount, current_hp, max_hp, source_position)
-	# Taking damage drops 1 full Overdrive tier (-1.0x).
-	set_overdrive(overdrive_multiplier - 1.0)
+	# OverdriveSystem listens to EventBus.player_damaged as the single source of truth.
+	if overdrive_system == null:
+		set_overdrive(overdrive_multiplier - 1.0)
 	if current_hp <= 0.0:
 		is_dead = true
 		_parry_window_timer = 0.0
@@ -204,6 +241,8 @@ func take_damage(amount: float, source_position: Vector2 = Vector2.ZERO) -> void
 		_invulnerable = false
 		if _is_dashing:
 			_end_dash()
+		if weapon != null:
+			weapon.set_firing(false)
 		velocity = Vector2.ZERO
 		EventBus.player_died.emit()
 
@@ -419,9 +458,13 @@ func notify_parry_landed(parried_target: Node, direction: Vector2) -> void:
 	EventBus.parry_landed.emit(global_position, dir, parried_target)
 	reset_dash_cooldown()
 	_shove_cooldown_timer = minf(_shove_cooldown_timer, parry_refund_cooldown)
-	_current_ammo = mini(_current_ammo + ceili(float(_max_ammo) * PARRY_AMMO_REFILL_RATIO), _max_ammo)
-	EventBus.ammo_changed.emit(_current_ammo, _max_ammo, false)
-	set_overdrive(overdrive_multiplier + PARRY_OVERDRIVE_BONUS)
+	if weapon != null:
+		weapon.refill_ammo_ratio(PARRY_AMMO_REFILL_RATIO)
+	else:
+		_current_ammo = mini(_current_ammo + ceili(float(_max_ammo) * PARRY_AMMO_REFILL_RATIO), _max_ammo)
+		EventBus.ammo_changed.emit(_current_ammo, _max_ammo, false)
+	if overdrive_system == null:
+		set_overdrive(overdrive_multiplier + PARRY_OVERDRIVE_BONUS)
 	_active_shove_direction = dir
 	_flash_shove_cone(true)
 
@@ -485,11 +528,15 @@ func _flash_shove_cone(is_parry: bool) -> void:
 
 func trigger_active_reload(result: StringName) -> void:
 	EventBus.active_reload_triggered.emit(result)
-	if result == &"hit":
+	if result == &"hit" and overdrive_system == null:
 		set_overdrive(overdrive_multiplier + 0.50)
 
 
 func set_overdrive(new_multiplier: float) -> void:
+	if overdrive_system != null:
+		overdrive_system.set_multiplier(new_multiplier)
+		overdrive_multiplier = overdrive_system.get_multiplier()
+		return
 	var clamped: float = clampf(new_multiplier, 1.0, 5.0)
 	overdrive_multiplier = clamped
 	RunState.overdrive_multiplier = clamped
@@ -497,11 +544,17 @@ func set_overdrive(new_multiplier: float) -> void:
 	EventBus.overdrive_changed.emit(overdrive_multiplier, tier)
 
 
+func _on_overdrive_changed(multiplier: float, _tier: int) -> void:
+	overdrive_multiplier = multiplier
+
+
 func get_hp_ratio() -> float:
 	return clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
 
 
 func get_ammo_ratio() -> float:
+	if weapon != null:
+		return weapon.get_ammo_ratio()
 	return clampf(float(_current_ammo) / float(maxi(_max_ammo, 1)), 0.0, 1.0)
 
 
