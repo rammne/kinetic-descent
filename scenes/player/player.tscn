@@ -1,6 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
+[ext_resource type="Script" path="res://scripts/combat/overdrive_system.gd" id="2_overdrive"]
+[ext_resource type="Script" path="res://scripts/combat/weapon_pulse_carbine.gd" id="3_weapon"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 14.0
@@ -32,3 +34,9 @@ polygon = PackedVector2Array(12, 0, -4, -6, -1, 0, -4, 6)
 
 [node name="Muzzle" type="Marker2D" parent="."]
 position = Vector2(20, 0)
+
+[node name="OverdriveSystem" type="Node" parent="."]
+script = ExtResource("2_overdrive")
+
+[node name="WeaponPulseCarbine" type="Node2D" parent="."]
+script = ExtResource("3_weapon")
