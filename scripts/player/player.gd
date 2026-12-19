@@ -7,9 +7,11 @@ const GROUP_NAME: StringName = &"player"
 const WeaponPulseCarbineScript = preload("res://scripts/combat/weapon_pulse_carbine.gd")
 const OverdriveSystemScript = preload("res://scripts/combat/overdrive_system.gd")
 
+const LAYER_WORLD: int = 1
 const LAYER_ENEMIES: int = 4
 const LAYER_ENEMY_PROJECTILES: int = 16
 const LAYER_DESTRUCTIBLE: int = 32
+const DASH_COLLISION_MASK: int = LAYER_WORLD | LAYER_DESTRUCTIBLE
 const SHOVE_QUERY_MASK: int = LAYER_ENEMIES | LAYER_ENEMY_PROJECTILES | LAYER_DESTRUCTIBLE
 const SHOVE_MAX_RESULTS: int = 64
 
@@ -66,6 +68,7 @@ var _virtual_aim_active: bool = false
 var _virtual_aim_direction: Vector2 = Vector2.RIGHT
 var _virtual_fire_pressed: bool = false
 
+var _base_collision_layer: int = 2
 var _base_collision_mask: int = 37
 var _is_dashing: bool = false
 var _dash_direction: Vector2 = Vector2.RIGHT
@@ -95,6 +98,7 @@ var _cone_tween: Tween = null
 func _ready() -> void:
 	add_to_group(GROUP_NAME)
 	current_hp = max_hp
+	_base_collision_layer = collision_layer
 	_base_collision_mask = collision_mask
 
 	_shove_query_shape.radius = shove_radius
@@ -144,15 +148,21 @@ func _physics_process(delta: float) -> void:
 
 	if _is_dashing:
 		var dash_speed: float = dash_distance / maxf(dash_duration, 0.001)
-		velocity = _dash_direction * dash_speed
-		_dash_afterimage_timer -= delta
+		var step_time: float = minf(delta, _dash_timer)
+		var speed_scale: float = step_time / maxf(delta, 0.0001)
+		velocity = _dash_direction * (dash_speed * speed_scale)
 		if _dash_afterimage_timer <= 0.0:
-			_dash_afterimage_timer = DASH_AFTERIMAGE_INTERVAL
 			_spawn_dash_afterimage()
+			_dash_afterimage_timer = DASH_AFTERIMAGE_INTERVAL
+		_dash_afterimage_timer -= step_time
+		_dash_timer = maxf(_dash_timer - delta, 0.0)
 	else:
 		velocity = move_input * get_effective_move_speed()
 
 	move_and_slide()
+
+	if _is_dashing and _dash_timer <= 0.0:
+		_end_dash()
 
 	if _parry_window_timer > 0.0:
 		_evaluate_shove_parry_cone(false)
@@ -172,11 +182,6 @@ func _update_timers(delta: float) -> void:
 	if _iframe_timer > 0.0:
 		_iframe_timer = maxf(_iframe_timer - delta, 0.0)
 	_invulnerable = _iframe_timer > 0.0
-
-	if _is_dashing:
-		_dash_timer = maxf(_dash_timer - delta, 0.0)
-		if _dash_timer <= 0.0:
-			_end_dash()
 
 
 func _get_move_input() -> Vector2:
@@ -260,23 +265,25 @@ func perform_dash(direction: Vector2) -> void:
 	else:
 		resolved_dir = resolved_dir.normalized()
 
+	_base_collision_layer = collision_layer
 	_base_collision_mask = collision_mask
-	collision_mask = _base_collision_mask & ~LAYER_ENEMIES
+	collision_layer = 0
+	collision_mask = _base_collision_mask & DASH_COLLISION_MASK
 
 	_is_dashing = true
 	_dash_direction = resolved_dir
-	_dash_timer = dash_duration
+	_dash_timer = maxf(dash_duration, 0.001)
 	_iframe_timer = maxf(_iframe_timer, dash_iframes)
 	_invulnerable = _iframe_timer > 0.0
 	_dash_cooldown_timer = dash_cooldown
-	_dash_afterimage_timer = DASH_AFTERIMAGE_INTERVAL
+	_dash_afterimage_timer = 0.0
 
-	_spawn_dash_afterimage()
 	EventBus.dash_triggered.emit(global_position, _dash_direction)
 
 
 func _end_dash() -> void:
 	_is_dashing = false
+	collision_layer = _base_collision_layer
 	collision_mask = _base_collision_mask
 
 

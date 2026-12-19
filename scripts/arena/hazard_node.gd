@@ -182,9 +182,10 @@ func _spawn_shockwave_fx(blast_origin: Vector2) -> void:
 		return
 
 	var fx_root := Node2D.new()
-	fx_root.global_position = blast_origin
 	fx_root.z_index = 20
 	fx_parent.add_child(fx_root)
+	fx_root.global_position = blast_origin
+	fx_root.global_rotation = 0.0
 
 	var ring_points := PackedVector2Array()
 	for i: int in RING_SEGMENTS:

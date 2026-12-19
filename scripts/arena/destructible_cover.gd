@@ -93,6 +93,7 @@ func _spawn_shatter_shards(hit_direction: Vector2) -> void:
 	if fx_parent == null:
 		return
 
+	var origin: Vector2 = global_position
 	var base_dir: Vector2 = hit_direction.normalized() if hit_direction.length_squared() > 0.0001 else Vector2.RIGHT
 	const SHARD_COUNT: int = 8
 	for i: int in SHARD_COUNT:
@@ -112,16 +113,17 @@ func _spawn_shatter_shards(hit_direction: Vector2) -> void:
 			Color(0.55, 0.65, 0.80, 1.0) if (i % 2 == 0)
 			else Color(0.28, 0.36, 0.48, 1.0)
 		)
-		shard.global_position = global_position + dir * 10.0
-		shard.rotation = angle
 		fx_parent.add_child(shard)
+		var start_pos: Vector2 = origin + dir * 10.0
+		shard.global_position = start_pos
+		shard.global_rotation = angle
 
 		var duration: float = 0.28 + float((i * 5) % 4) * 0.04
-		var target_pos: Vector2 = shard.global_position + push * distance
+		var target_pos: Vector2 = start_pos + push * distance
 		var tween := shard.create_tween()
 		tween.set_parallel(true)
 		tween.tween_property(shard, "global_position", target_pos, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.tween_property(shard, "rotation", angle + (1.8 if i % 2 == 0 else -1.8), duration)
+		tween.tween_property(shard, "global_rotation", angle + (1.8 if i % 2 == 0 else -1.8), duration)
 		tween.tween_property(shard, "scale", Vector2(0.25, 0.25), duration)
 		tween.tween_property(shard, "modulate:a", 0.0, duration)
 		tween.chain().tween_callback(shard.queue_free)

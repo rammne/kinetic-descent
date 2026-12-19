@@ -19,6 +19,7 @@ var arena_data: ArenaData = ArenaData.new()
 var _is_baking: bool = false
 var _rebake_queued: bool = false
 var _rebake_scheduled: bool = false
+var _floor_layer: Node2D = null
 
 @onready var _nav_region: NavigationRegion2D = $NavigationRegion2D
 @onready var _covers_root: Node2D = $NavigationRegion2D/Covers
@@ -26,7 +27,7 @@ var _rebake_scheduled: bool = false
 
 
 func _ready() -> void:
-	queue_redraw()
+	_setup_floor_layer()
 	_populate_arena_data()
 	_setup_navigation()
 	if not EventBus.cover_destroyed.is_connected(_on_cover_destroyed):
@@ -41,21 +42,33 @@ func _exit_tree() -> void:
 		_nav_region.bake_finished.disconnect(_on_nav_bake_finished)
 
 
-func _draw() -> void:
+func _setup_floor_layer() -> void:
+	_floor_layer = Node2D.new()
+	_floor_layer.name = &"FloorLayer"
+	_floor_layer.z_index = -10
+	_floor_layer.draw.connect(_on_floor_layer_draw)
+	add_child(_floor_layer)
+	move_child(_floor_layer, 0)
+	_floor_layer.queue_redraw()
+
+
+func _on_floor_layer_draw() -> void:
+	if _floor_layer == null:
+		return
 	var width: float = float(GRID_SIZE.x * TILE_SIZE)
 	var height: float = float(GRID_SIZE.y * TILE_SIZE)
-	draw_rect(Rect2(0.0, 0.0, width, height), FLOOR_COLOR, true)
+	_floor_layer.draw_rect(Rect2(0.0, 0.0, width, height), FLOOR_COLOR, true)
 
 	for x: int in range(GRID_SIZE.x + 1):
 		var px: float = float(x * TILE_SIZE)
-		draw_line(Vector2(px, 0.0), Vector2(px, height), GRID_COLOR, 1.0)
+		_floor_layer.draw_line(Vector2(px, 0.0), Vector2(px, height), GRID_COLOR, 1.0)
 	for y: int in range(GRID_SIZE.y + 1):
 		var py: float = float(y * TILE_SIZE)
-		draw_line(Vector2(0.0, py), Vector2(width, py), GRID_COLOR, 1.0)
+		_floor_layer.draw_line(Vector2(0.0, py), Vector2(width, py), GRID_COLOR, 1.0)
 
 	# Subtle spawn-center visual anchor so open arena center reads immediately.
 	var center: Vector2 = Vector2(width * 0.5, height * 0.5)
-	draw_arc(center, 68.0, 0.0, TAU, 36, CENTER_RING_COLOR, 2.0)
+	_floor_layer.draw_arc(center, 68.0, 0.0, TAU, 36, CENTER_RING_COLOR, 2.0)
 
 
 func get_arena_data() -> ArenaData:
