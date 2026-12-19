@@ -144,15 +144,21 @@ func _physics_process(delta: float) -> void:
 
 	if _is_dashing:
 		var dash_speed: float = dash_distance / maxf(dash_duration, 0.001)
-		velocity = _dash_direction * dash_speed
-		_dash_afterimage_timer -= delta
+		var step_time: float = minf(delta, _dash_timer)
+		var speed_scale: float = step_time / maxf(delta, 0.0001)
+		velocity = _dash_direction * (dash_speed * speed_scale)
 		if _dash_afterimage_timer <= 0.0:
-			_dash_afterimage_timer = DASH_AFTERIMAGE_INTERVAL
 			_spawn_dash_afterimage()
+			_dash_afterimage_timer = DASH_AFTERIMAGE_INTERVAL
+		_dash_afterimage_timer -= step_time
+		_dash_timer = maxf(_dash_timer - delta, 0.0)
 	else:
 		velocity = move_input * get_effective_move_speed()
 
 	move_and_slide()
+
+	if _is_dashing and _dash_timer <= 0.0:
+		_end_dash()
 
 	if _parry_window_timer > 0.0:
 		_evaluate_shove_parry_cone(false)
@@ -172,11 +178,6 @@ func _update_timers(delta: float) -> void:
 	if _iframe_timer > 0.0:
 		_iframe_timer = maxf(_iframe_timer - delta, 0.0)
 	_invulnerable = _iframe_timer > 0.0
-
-	if _is_dashing:
-		_dash_timer = maxf(_dash_timer - delta, 0.0)
-		if _dash_timer <= 0.0:
-			_end_dash()
 
 
 func _get_move_input() -> Vector2:
@@ -265,13 +266,12 @@ func perform_dash(direction: Vector2) -> void:
 
 	_is_dashing = true
 	_dash_direction = resolved_dir
-	_dash_timer = dash_duration
+	_dash_timer = maxf(dash_duration, 0.001)
 	_iframe_timer = maxf(_iframe_timer, dash_iframes)
 	_invulnerable = _iframe_timer > 0.0
 	_dash_cooldown_timer = dash_cooldown
-	_dash_afterimage_timer = DASH_AFTERIMAGE_INTERVAL
+	_dash_afterimage_timer = 0.0
 
-	_spawn_dash_afterimage()
 	EventBus.dash_triggered.emit(global_position, _dash_direction)
 
 
