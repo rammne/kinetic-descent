@@ -175,6 +175,8 @@ func _handle_player_projectile_hit(target: Node) -> void:
 		var hit_pos: Vector2 = global_position
 		var dealt: float = damage
 		enemy.take_damage(dealt, direction, false)
+		var flash_target: Node = enemy if is_instance_valid(enemy) and not enemy.is_dead else null
+		JuiceManager.trigger_bullet_hit(hit_pos, direction, flash_target)
 
 		var tree: SceneTree = get_tree()
 		if tree != null:
@@ -196,6 +198,7 @@ func _handle_player_projectile_hit(target: Node) -> void:
 
 		if target.has_method(&"take_damage"):
 			target.call(&"take_damage", damage, direction, false)
+		JuiceManager.trigger_bullet_hit(global_position, direction, null)
 
 		_spawn_impact_sparks()
 		_consume_pierce_or_destroy()

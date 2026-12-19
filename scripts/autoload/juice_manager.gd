@@ -6,8 +6,27 @@ const HITSTOP_TIME_SCALE: float = 0.001
 const IMPACT_SHADER: Shader = preload("res://shaders/impact_frame.gdshader")
 const HIT_FLASH_SHADER: Shader = preload("res://shaders/hit_flash.gdshader")
 
-const SFX_SAMPLE_RATE: int = 22050
-const SFX_POOL_SIZE: int = 10
+const SFX_POOL_SIZE: int = 16
+const SFX_BUS_NAME: StringName = &"SFX"
+const SFX_DIR: String = "res://assets/audio/sfx/"
+const SFX_MUFFLE_DURATION: float = 0.40
+const SFX_MUFFLE_CUTOFF_HZ: float = 550.0
+const SFX_OPEN_CUTOFF_HZ: float = 20500.0
+const KILL_COMBO_SEMITONES: Array[int] = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24]
+const SFX_MANIFEST: Dictionary = {
+	&"parry_clang": ["parry_clang_01.wav", "parry_clang_02.wav"],
+	&"reload_hit": ["reload_hit_01.wav", "reload_hit_02.wav"],
+	&"reload_miss": ["reload_miss_01.wav", "reload_miss_02.wav"],
+	&"reload_normal": ["reload_normal_01.wav", "reload_normal_02.wav"],
+	&"kill_chime": ["kill_chime_01.wav", "kill_chime_02.wav", "kill_chime_03.wav"],
+	&"special_kill": ["special_kill_01.wav", "special_kill_02.wav"],
+	&"player_hit": ["player_hit_01.wav", "player_hit_02.wav"],
+	&"shove": ["shove_01.wav", "shove_02.wav", "shove_03.wav"],
+	&"dash": ["dash_01.wav", "dash_02.wav", "dash_03.wav"],
+	&"bullet_hit": ["bullet_hit_01.wav", "bullet_hit_02.wav", "bullet_hit_03.wav"],
+	&"explosion": ["explosion_01.wav", "explosion_02.wav", "explosion_03.wav"],
+	&"cover_shatter": ["cover_shatter_01.wav", "cover_shatter_02.wav"],
+}
 const BULLET_HIT_SFX_COOLDOWN_USEC: int = 28000
 const KILL_COMBO_WINDOW_USEC: int = 1200000
 const MAX_KILL_COMBO: int = 12
@@ -80,10 +99,16 @@ var _rings: Array[Dictionary] = []
 var _shards: Array[Dictionary] = []
 var _vfx_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
-# --- Procedural SFX Bank ---
+# --- SFX Asset Bank & Bus Mastering ---
 var _sfx_bank: Dictionary = {}
+var _sfx_last_variant: Dictionary = {}
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_pool_idx: int = 0
+var _sfx_bus_idx: int = -1
+var _muffle_effect: AudioEffectLowPassFilter = null
+var _muffle_effect_idx: int = -1
+var _muffle_elapsed: float = 0.0
+var _muffle_active: bool = false
 var _last_bullet_hit_sfx_usec: int = 0
 var _last_kill_usec: int = 0
 var _kill_combo: int = 0
@@ -102,6 +127,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	_reset_audio_muffle()
 	_restore_all_flashes()
 	_restore_camera_state()
 	_disconnect_events()
@@ -116,6 +142,7 @@ func _process(delta: float) -> void:
 	_update_impact_frame()
 	_update_screen_flash(real_delta)
 	_update_vignette(real_delta)
+	_update_audio_muffle(real_delta)
 	_update_hit_flashes(now_usec)
 	_update_camera_fx(real_delta)
 	_update_vfx(delta)
@@ -244,13 +271,23 @@ func trigger_bullet_hit(hit_position: Vector2, hit_direction: Vector2, target: N
 	var now_usec: int = Time.get_ticks_usec()
 	if now_usec - _last_bullet_hit_sfx_usec >= BULLET_HIT_SFX_COOLDOWN_USEC:
 		_last_bullet_hit_sfx_usec = now_usec
-		play_sfx(&"bullet_hit", _vfx_rng.randf_range(0.94, 1.08), -7.5)
+		play_sfx(&"bullet_hit", _vfx_rng.randf_range(0.94, 1.08), -5.0)
 
 
 func play_sfx(sfx_id: StringName, pitch_scale: float = 1.0, volume_db: float = 0.0) -> void:
 	if not _sfx_bank.has(sfx_id) or _sfx_players.is_empty():
 		return
-	var stream: AudioStreamWAV = _sfx_bank[sfx_id] as AudioStreamWAV
+	var variants: Array = _sfx_bank[sfx_id] as Array
+	if variants.is_empty():
+		return
+	var variant_idx: int = 0
+	if variants.size() > 1:
+		var last_idx: int = int(_sfx_last_variant.get(sfx_id, -1))
+		variant_idx = _vfx_rng.randi_range(0, variants.size() - 1)
+		if variant_idx == last_idx:
+			variant_idx = (variant_idx + 1 + _vfx_rng.randi_range(0, variants.size() - 2)) % variants.size()
+	_sfx_last_variant[sfx_id] = variant_idx
+	var stream: AudioStreamWAV = variants[variant_idx] as AudioStreamWAV
 	if stream == null:
 		return
 	var player: AudioStreamPlayer = _pick_sfx_player()
@@ -347,28 +384,113 @@ func _setup_flash_pool() -> void:
 
 
 func _setup_sfx() -> void:
+	_setup_sfx_bus()
+	var target_bus: StringName = SFX_BUS_NAME if _sfx_bus_idx >= 0 else &"Master"
 	_sfx_players.clear()
 	for i in SFX_POOL_SIZE:
 		var player := AudioStreamPlayer.new()
 		player.name = StringName("SfxPlayer_%d" % i)
 		player.process_mode = Node.PROCESS_MODE_ALWAYS
-		player.bus = &"Master"
+		player.bus = target_bus
 		add_child(player)
 		_sfx_players.append(player)
 
-	_sfx_bank = {
-		&"parry_clang": _bake_parry_clang(),
-		&"reload_hit": _bake_reload_hit(),
-		&"reload_miss": _bake_reload_miss(),
-		&"reload_normal": _bake_reload_normal(),
-		&"kill_chime": _bake_kill_chime(),
-		&"special_kill": _bake_special_kill(),
-		&"player_hit": _bake_player_hit(),
-		&"shove": _bake_shove(),
-		&"dash": _bake_dash(),
-		&"bullet_hit": _bake_bullet_hit(),
-		&"explosion": _bake_explosion(),
-	}
+	_sfx_bank.clear()
+	_sfx_last_variant.clear()
+	for sfx_id: StringName in SFX_MANIFEST:
+		var filenames: Array = SFX_MANIFEST[sfx_id] as Array
+		var loaded: Array[AudioStreamWAV] = []
+		for filename: String in filenames:
+			var stream: AudioStreamWAV = _load_sfx_stream(SFX_DIR + filename)
+			if stream != null:
+				loaded.append(stream)
+		if not loaded.is_empty():
+			_sfx_bank[sfx_id] = loaded
+
+
+func _setup_sfx_bus() -> void:
+	_sfx_bus_idx = AudioServer.get_bus_index(SFX_BUS_NAME)
+	if _sfx_bus_idx < 0:
+		AudioServer.add_bus()
+		_sfx_bus_idx = AudioServer.get_bus_count() - 1
+		if _sfx_bus_idx < 0:
+			return
+		AudioServer.set_bus_name(_sfx_bus_idx, SFX_BUS_NAME)
+		AudioServer.set_bus_send(_sfx_bus_idx, &"Master")
+
+	_muffle_effect = null
+	_muffle_effect_idx = -1
+	var existing_count: int = AudioServer.get_bus_effect_count(_sfx_bus_idx)
+	for i in existing_count:
+		var fx: AudioEffect = AudioServer.get_bus_effect(_sfx_bus_idx, i)
+		if fx is AudioEffectLowPassFilter:
+			_muffle_effect = fx as AudioEffectLowPassFilter
+			_muffle_effect_idx = i
+			break
+
+	if existing_count == 0:
+		var lpf := AudioEffectLowPassFilter.new()
+		lpf.cutoff_hz = SFX_OPEN_CUTOFF_HZ
+		lpf.resonance = 0.55
+		AudioServer.add_bus_effect(_sfx_bus_idx, lpf)
+		_muffle_effect = lpf
+		_muffle_effect_idx = AudioServer.get_bus_effect_count(_sfx_bus_idx) - 1
+		AudioServer.set_bus_effect_enabled(_sfx_bus_idx, _muffle_effect_idx, false)
+
+		var comp := AudioEffectCompressor.new()
+		comp.threshold = -8.0
+		comp.ratio = 3.0
+		comp.attack_us = 2000.0
+		comp.release_ms = 60.0
+		comp.gain = 1.0
+		AudioServer.add_bus_effect(_sfx_bus_idx, comp)
+
+		var limiter := AudioEffectLimiter.new()
+		limiter.ceiling_db = -0.5
+		AudioServer.add_bus_effect(_sfx_bus_idx, limiter)
+	elif _muffle_effect != null and _muffle_effect_idx >= 0:
+		_muffle_effect.cutoff_hz = SFX_OPEN_CUTOFF_HZ
+		AudioServer.set_bus_effect_enabled(_sfx_bus_idx, _muffle_effect_idx, false)
+
+
+func _load_sfx_stream(res_path: String) -> AudioStreamWAV:
+	if ResourceLoader.exists(res_path):
+		var res: Resource = load(res_path)
+		if res is AudioStreamWAV:
+			return res as AudioStreamWAV
+	if FileAccess.file_exists(res_path):
+		return AudioStreamWAV.load_from_file(res_path)
+	push_warning("JuiceManager: missing SFX asset %s" % res_path)
+	return null
+
+
+func _trigger_audio_muffle(_duration: float = SFX_MUFFLE_DURATION) -> void:
+	if _sfx_bus_idx < 0 or _muffle_effect == null or _muffle_effect_idx < 0:
+		return
+	_muffle_elapsed = 0.0
+	_muffle_active = true
+	_muffle_effect.cutoff_hz = SFX_MUFFLE_CUTOFF_HZ
+	AudioServer.set_bus_effect_enabled(_sfx_bus_idx, _muffle_effect_idx, true)
+
+
+func _update_audio_muffle(real_delta: float) -> void:
+	if not _muffle_active or _sfx_bus_idx < 0 or _muffle_effect == null or _muffle_effect_idx < 0:
+		return
+	_muffle_elapsed += real_delta
+	var t: float = clampf(_muffle_elapsed / maxf(SFX_MUFFLE_DURATION, 0.001), 0.0, 1.0)
+	if t >= 1.0:
+		_reset_audio_muffle()
+		return
+	var ratio: float = SFX_OPEN_CUTOFF_HZ / SFX_MUFFLE_CUTOFF_HZ
+	_muffle_effect.cutoff_hz = SFX_MUFFLE_CUTOFF_HZ * pow(ratio, t * t)
+
+
+func _reset_audio_muffle() -> void:
+	_muffle_active = false
+	_muffle_elapsed = 0.0
+	if _sfx_bus_idx >= 0 and _muffle_effect != null and _muffle_effect_idx >= 0:
+		_muffle_effect.cutoff_hz = SFX_OPEN_CUTOFF_HZ
+		AudioServer.set_bus_effect_enabled(_sfx_bus_idx, _muffle_effect_idx, false)
 
 
 func _connect_events() -> void:
@@ -430,7 +552,7 @@ func _on_parry_landed(pos: Vector2, direction: Vector2, _parried_target: Node) -
 	_spawn_ring(pos, 8.0, 96.0, 0.19, COLOR_CYAN, 3.0)
 	_spawn_spark_burst(pos, direction, 14, 240.0, 520.0, 0.26, COLOR_WHITE, 1.3, 12.0)
 	_spawn_spark_burst(pos, direction, 8, 180.0, 420.0, 0.22, COLOR_CYAN, 1.8, 9.0)
-	play_sfx(&"parry_clang", 1.0, 1.5)
+	play_sfx(&"parry_clang", _vfx_rng.randf_range(0.98, 1.03), 0.5)
 
 
 func _on_active_reload_triggered(result: StringName) -> void:
@@ -442,12 +564,12 @@ func _on_active_reload_triggered(result: StringName) -> void:
 			var player: Node2D = _get_player_node()
 			if player != null:
 				_spawn_ring(player.global_position, 14.0, 74.0, 0.22, COLOR_CYAN, 3.5)
-			play_sfx(&"reload_hit", 1.0, 0.0)
+			play_sfx(&"reload_hit", _vfx_rng.randf_range(0.99, 1.03), 0.0)
 		&"miss":
 			trigger_screen_shake(2.0, Vector2.DOWN)
-			play_sfx(&"reload_miss", 1.0, -1.0)
+			play_sfx(&"reload_miss", _vfx_rng.randf_range(0.96, 1.03), -1.0)
 		&"normal":
-			play_sfx(&"reload_normal", 1.0, -3.5)
+			play_sfx(&"reload_normal", _vfx_rng.randf_range(0.97, 1.04), -2.5)
 
 
 func _on_enemy_died(enemy: Node, archetype: StringName, pos: Vector2, _base_points: int) -> void:
@@ -458,6 +580,7 @@ func _on_enemy_died(enemy: Node, archetype: StringName, pos: Vector2, _base_poin
 			is_special = true
 
 	var color: Color = _archetype_color(archetype)
+	var od_ratio: float = clampf((RunState.overdrive_multiplier - 1.0) / 4.0, 0.0, 1.0)
 	if is_special:
 		trigger_hitstop(40.0)
 		trigger_screen_flash(Color(1.0, 1.0, 1.0, 0.18), 0.09)
@@ -466,8 +589,7 @@ func _on_enemy_died(enemy: Node, archetype: StringName, pos: Vector2, _base_poin
 		_spawn_triangle_shards(pos, 14, 170.0, 390.0, 0.34, color, 9.5)
 		_spawn_triangle_shards(pos, 5, 130.0, 300.0, 0.26, COLOR_WHITE, 6.5)
 		_add_decal(pos, 28.0, Color(color.r * 0.45, color.g * 0.45, color.b * 0.45, 0.36), true)
-		var od_boost: float = (RunState.overdrive_multiplier - 1.0) * 0.04
-		play_sfx(&"special_kill", 1.0 + od_boost, 1.0)
+		play_sfx(&"special_kill", _vfx_rng.randf_range(0.97, 1.03) + od_ratio * 0.05, lerpf(0.0, 1.2, od_ratio))
 	else:
 		trigger_screen_shake(2.0)
 		_spawn_triangle_shards(pos, 6, 110.0, 260.0, 0.24, COLOR_ORANGE, 6.5)
@@ -478,14 +600,16 @@ func _on_enemy_died(enemy: Node, archetype: StringName, pos: Vector2, _base_poin
 		else:
 			_kill_combo = 0
 		_last_kill_usec = now_usec
-		var od_pitch: float = (RunState.overdrive_multiplier - 1.0) * 0.06
-		var pitch: float = clampf(1.0 + float(_kill_combo) * 0.055 + od_pitch, 0.95, 1.85)
-		play_sfx(&"kill_chime", pitch, -3.5)
+		var od_offset: int = int(floor(maxf(RunState.overdrive_multiplier - 2.0, 0.0) * 0.5))
+		var scale_idx: int = mini(_kill_combo + od_offset, KILL_COMBO_SEMITONES.size() - 1)
+		var pitch: float = pow(2.0, float(KILL_COMBO_SEMITONES[scale_idx]) / 12.0)
+		play_sfx(&"kill_chime", pitch, lerpf(-3.5, -1.5, od_ratio))
 
 
 func _on_player_damaged(_amount: float, _current_hp: float, _max_hp: float, source_position: Vector2) -> void:
 	trigger_hitstop(50.0)
 	trigger_red_vignette(0.28)
+	_trigger_audio_muffle(SFX_MUFFLE_DURATION)
 	var player: Node2D = _get_player_node()
 	var away_dir: Vector2 = Vector2.RIGHT
 	if player != null:
@@ -495,26 +619,26 @@ func _on_player_damaged(_amount: float, _current_hp: float, _max_hp: float, sour
 		_spawn_triangle_shards(player.global_position, 10, 150.0, 340.0, 0.32, COLOR_CYAN, 7.5)
 		_spawn_triangle_shards(player.global_position, 6, 120.0, 270.0, 0.25, COLOR_WHITE, 5.5)
 	trigger_screen_shake(12.0, away_dir)
-	play_sfx(&"player_hit", 1.0, 1.0)
+	play_sfx(&"player_hit", _vfx_rng.randf_range(0.97, 1.03), 0.5)
 
 
 func _on_shove_triggered(pos: Vector2, direction: Vector2) -> void:
 	trigger_screen_shake(2.5, direction)
 	_spawn_spark_burst(pos + direction * 20.0, direction, 5, 190.0, 320.0, 0.14, COLOR_CYAN, 0.9, 8.0)
-	play_sfx(&"shove", _vfx_rng.randf_range(0.95, 1.06), -2.5)
+	play_sfx(&"shove", _vfx_rng.randf_range(0.95, 1.06), -1.5)
 
 
 func _on_dash_triggered(pos: Vector2, direction: Vector2) -> void:
 	trigger_screen_shake(1.8, -direction)
 	_spawn_spark_burst(pos, -direction, 6, 140.0, 280.0, 0.16, COLOR_CYAN, 0.75, 10.0)
-	play_sfx(&"dash", _vfx_rng.randf_range(0.96, 1.08), -3.5)
+	play_sfx(&"dash", _vfx_rng.randf_range(0.96, 1.07), -2.5)
 
 
 func _on_cover_destroyed(pos: Vector2) -> void:
 	trigger_screen_shake(5.5)
 	_spawn_triangle_shards(pos, 10, 130.0, 300.0, 0.36, COLOR_SLATE, 9.0)
 	_add_decal(pos, 26.0, Color(0.18, 0.22, 0.30, 0.42), true)
-	play_sfx(&"explosion", 1.45, -8.0)
+	play_sfx(&"cover_shatter", _vfx_rng.randf_range(0.94, 1.06), -1.5)
 
 
 func _on_hazard_detonated(pos: Vector2, radius: float) -> void:
@@ -526,7 +650,7 @@ func _on_hazard_detonated(pos: Vector2, radius: float) -> void:
 	_spawn_ring(pos, 10.0, r * 0.7, 0.22, COLOR_WHITE, 3.5)
 	_spawn_triangle_shards(pos, 16, 200.0, 480.0, 0.38, COLOR_AMBER, 10.0)
 	_add_decal(pos, clampf(r * 0.34, 28.0, 62.0), Color(0.32, 0.16, 0.05, 0.48), true)
-	play_sfx(&"explosion", _vfx_rng.randf_range(0.92, 1.04), 1.5)
+	play_sfx(&"explosion", _vfx_rng.randf_range(0.94, 1.05), 0.5)
 
 
 func _on_run_started(_run_seed: int, _is_daily: bool) -> void:
@@ -955,7 +1079,7 @@ func _on_draw_vfx() -> void:
 
 
 # ==============================================================================
-# Procedural 16-bit PCM Mono SFX Synthesizer
+# SFX Voice Pool Helper
 # ==============================================================================
 
 func _pick_sfx_player() -> AudioStreamPlayer:
@@ -969,232 +1093,3 @@ func _pick_sfx_player() -> AudioStreamPlayer:
 	var fallback: AudioStreamPlayer = _sfx_players[_sfx_pool_idx]
 	_sfx_pool_idx = (_sfx_pool_idx + 1) % total
 	return fallback
-
-
-func _make_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
-	var count: int = samples.size()
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	for i in count:
-		var s: int = clampi(int(samples[i] * 32767.0), -32768, 32767)
-		data.encode_s16(i * 2, s)
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = SFX_SAMPLE_RATE
-	wav.stereo = false
-	wav.data = data
-	return wav
-
-
-func _soft_clip(x: float) -> float:
-	return clampf(x / (1.0 + absf(x) * 0.35), -1.0, 1.0)
-
-
-func _bake_parry_clang() -> AudioStreamWAV:
-	var dur: float = 0.42
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 101
-	var sub_phase: float = 0.0
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		# Heavy resonant steel clang partials + transient click + sub-bass drop
-		var metal_env: float = exp(-t * 8.5)
-		var ring: float = (
-			sin(TAU * 620.0 * t) * 0.42
-			+ sin(TAU * 983.0 * t) * 0.30
-			+ sin(TAU * 1510.0 * t) * 0.22
-			+ sin(TAU * 2340.0 * t) * 0.14 * exp(-t * 16.0)
-		) * metal_env
-		var click: float = rng.randf_range(-1.0, 1.0) * exp(-t * 85.0) * 0.55
-		var sub_freq: float = lerpf(145.0, 42.0, clampf(t / 0.22, 0.0, 1.0))
-		sub_phase += TAU * sub_freq / float(SFX_SAMPLE_RATE)
-		var sub: float = sin(sub_phase) * exp(-t * 7.2) * 0.58
-		out[i] = _soft_clip((ring + click + sub) * 1.15)
-	return _make_wav(out)
-
-
-func _bake_reload_hit() -> AudioStreamWAV:
-	var dur: float = 0.20
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 202
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		var clack: float = rng.randf_range(-1.0, 1.0) * exp(-t * 140.0) * 0.5
-		var ping_t: float = maxf(t - 0.025, 0.0)
-		var zing_env: float = exp(-ping_t * 16.0) if t >= 0.025 else 0.0
-		var zing: float = (
-			sin(TAU * 980.0 * ping_t) * 0.45
-			+ sin(TAU * 1960.0 * ping_t) * 0.35
-			+ sin(TAU * 2940.0 * ping_t) * 0.18
-		) * zing_env
-		out[i] = clampf(clack + zing, -1.0, 1.0)
-	return _make_wav(out)
-
-
-func _bake_reload_miss() -> AudioStreamWAV:
-	var dur: float = 0.18
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 303
-	var phase: float = 0.0
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		var freq: float = lerpf(165.0, 72.0, clampf(t / 0.12, 0.0, 1.0))
-		phase += TAU * freq / float(SFX_SAMPLE_RATE)
-		var thud: float = sin(phase) * exp(-t * 24.0) * 0.65
-		var grit: float = rng.randf_range(-1.0, 1.0) * exp(-t * 45.0) * 0.25
-		out[i] = clampf(thud + grit, -1.0, 1.0)
-	return _make_wav(out)
-
-
-func _bake_reload_normal() -> AudioStreamWAV:
-	var dur: float = 0.13
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 404
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		var c1: float = (rng.randf_range(-1.0, 1.0) * 0.4 + sin(TAU * 520.0 * t) * 0.3) * exp(-t * 95.0)
-		var t2: float = maxf(t - 0.055, 0.0)
-		var c2_env: float = exp(-t2 * 90.0) if t >= 0.055 else 0.0
-		var c2: float = (rng.randf_range(-1.0, 1.0) * 0.35 + sin(TAU * 780.0 * t2) * 0.35) * c2_env
-		out[i] = clampf(c1 + c2, -1.0, 1.0)
-	return _make_wav(out)
-
-
-func _bake_kill_chime() -> AudioStreamWAV:
-	var dur: float = 0.12
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		var env: float = exp(-t * 24.0)
-		var tone: float = sin(TAU * 680.0 * t) * 0.50 + sin(TAU * 1360.0 * t) * 0.22
-		out[i] = clampf(tone * env, -1.0, 1.0)
-	return _make_wav(out)
-
-
-func _bake_special_kill() -> AudioStreamWAV:
-	var dur: float = 0.36
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 505
-	var phase: float = 0.0
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		var f: float = lerpf(280.0, 68.0, clampf(t / 0.25, 0.0, 1.0))
-		phase += TAU * f / float(SFX_SAMPLE_RATE)
-		var saw: float = fmod(phase / TAU, 1.0) * 2.0 - 1.0
-		var crunch: float = (saw * 0.45 + rng.randf_range(-1.0, 1.0) * 0.28) * exp(-t * 10.5)
-		var swell: float = sin(TAU * 520.0 * t) * exp(-t * 7.5) * 0.32
-		out[i] = _soft_clip((crunch + swell) * 1.2)
-	return _make_wav(out)
-
-
-func _bake_player_hit() -> AudioStreamWAV:
-	var dur: float = 0.30
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 606
-	var lp: float = 0.0
-	var phase: float = 0.0
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		var f: float = lerpf(135.0, 38.0, clampf(t / 0.18, 0.0, 1.0))
-		phase += TAU * f / float(SFX_SAMPLE_RATE)
-		var thump: float = sin(phase) * exp(-t * 11.0) * 0.7
-		var raw_noise: float = rng.randf_range(-1.0, 1.0)
-		lp += (raw_noise - lp) * 0.18
-		var crack: float = raw_noise * exp(-t * 65.0) * 0.42
-		var muffle: float = lp * exp(-t * 9.0) * 0.5
-		out[i] = _soft_clip((thump + crack + muffle) * 1.1)
-	return _make_wav(out)
-
-
-func _bake_shove() -> AudioStreamWAV:
-	var dur: float = 0.16
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 707
-	var lp: float = 0.0
-	var phase: float = 0.0
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		var f: float = lerpf(190.0, 62.0, clampf(t / 0.12, 0.0, 1.0))
-		phase += TAU * f / float(SFX_SAMPLE_RATE)
-		var punch: float = sin(phase) * exp(-t * 22.0) * 0.55
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.25
-		var whoosh: float = lp * exp(-t * 16.0) * 0.65
-		out[i] = clampf(punch + whoosh, -1.0, 1.0)
-	return _make_wav(out)
-
-
-func _bake_dash() -> AudioStreamWAV:
-	var dur: float = 0.14
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 808
-	var lp: float = 0.0
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		var u: float = t / dur
-		var env: float = sin(u * PI) * 0.72
-		var cutoff: float = lerpf(0.08, 0.55, u)
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * cutoff
-		var air: float = sin(TAU * lerpf(320.0, 920.0, u) * t) * 0.16 * env
-		out[i] = clampf(lp * env + air, -1.0, 1.0)
-	return _make_wav(out)
-
-
-func _bake_bullet_hit() -> AudioStreamWAV:
-	var dur: float = 0.045
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 909
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		var env: float = exp(-t * 120.0)
-		var tick: float = sin(TAU * 420.0 * t) * 0.5 + rng.randf_range(-1.0, 1.0) * 0.35
-		out[i] = clampf(tick * env, -1.0, 1.0)
-	return _make_wav(out)
-
-
-func _bake_explosion() -> AudioStreamWAV:
-	var dur: float = 0.46
-	var n: int = int(dur * SFX_SAMPLE_RATE)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1010
-	var lp: float = 0.0
-	var phase: float = 0.0
-	for i in n:
-		var t: float = float(i) / float(SFX_SAMPLE_RATE)
-		var f: float = lerpf(125.0, 28.0, clampf(t / 0.30, 0.0, 1.0))
-		phase += TAU * f / float(SFX_SAMPLE_RATE)
-		var boom: float = sin(phase) * exp(-t * 6.5) * 0.68
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.22
-		var debris: float = lp * exp(-t * 5.2) * 0.78
-		out[i] = _soft_clip((boom + debris) * 1.15)
-	return _make_wav(out)
