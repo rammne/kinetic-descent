@@ -10,6 +10,8 @@ const CONTACT_RADIUS: float = 28.0
 var flank_offset_deg: float = 0.0
 var _attack_cooldown: float = 0.0
 
+@onready var _visual: Polygon2D = get_node_or_null("Visual") as Polygon2D
+
 
 func _ready() -> void:
 	super._ready()
@@ -32,6 +34,8 @@ func _compute_move_velocity(_delta: float) -> Vector2:
 	var dist: float = global_position.distance_to(player.global_position)
 	var factor: float = clampf(dist / FLANK_RANGE, 0.0, 1.0)
 	dir = dir.rotated(deg_to_rad(flank_offset_deg) * factor)
+	if _visual != null and dir.length_squared() > 0.0001:
+		_visual.rotation = dir.angle()
 	return dir * move_speed
 
 
