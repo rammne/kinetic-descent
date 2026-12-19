@@ -7,9 +7,11 @@ const GROUP_NAME: StringName = &"player"
 const WeaponPulseCarbineScript = preload("res://scripts/combat/weapon_pulse_carbine.gd")
 const OverdriveSystemScript = preload("res://scripts/combat/overdrive_system.gd")
 
+const LAYER_WORLD: int = 1
 const LAYER_ENEMIES: int = 4
 const LAYER_ENEMY_PROJECTILES: int = 16
 const LAYER_DESTRUCTIBLE: int = 32
+const DASH_COLLISION_MASK: int = LAYER_WORLD | LAYER_DESTRUCTIBLE
 const SHOVE_QUERY_MASK: int = LAYER_ENEMIES | LAYER_ENEMY_PROJECTILES | LAYER_DESTRUCTIBLE
 const SHOVE_MAX_RESULTS: int = 64
 
@@ -66,6 +68,7 @@ var _virtual_aim_active: bool = false
 var _virtual_aim_direction: Vector2 = Vector2.RIGHT
 var _virtual_fire_pressed: bool = false
 
+var _base_collision_layer: int = 2
 var _base_collision_mask: int = 37
 var _is_dashing: bool = false
 var _dash_direction: Vector2 = Vector2.RIGHT
@@ -95,6 +98,7 @@ var _cone_tween: Tween = null
 func _ready() -> void:
 	add_to_group(GROUP_NAME)
 	current_hp = max_hp
+	_base_collision_layer = collision_layer
 	_base_collision_mask = collision_mask
 
 	_shove_query_shape.radius = shove_radius
@@ -261,8 +265,10 @@ func perform_dash(direction: Vector2) -> void:
 	else:
 		resolved_dir = resolved_dir.normalized()
 
+	_base_collision_layer = collision_layer
 	_base_collision_mask = collision_mask
-	collision_mask = _base_collision_mask & ~LAYER_ENEMIES
+	collision_layer = 0
+	collision_mask = _base_collision_mask & DASH_COLLISION_MASK
 
 	_is_dashing = true
 	_dash_direction = resolved_dir
@@ -277,6 +283,7 @@ func perform_dash(direction: Vector2) -> void:
 
 func _end_dash() -> void:
 	_is_dashing = false
+	collision_layer = _base_collision_layer
 	collision_mask = _base_collision_mask
 
 
