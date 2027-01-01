@@ -15,6 +15,8 @@ const SHOCK_CRIT_MULTIPLIER: float = 2.5
 ## How long an overcharged hit keeps an enemy primed for Volatile Shells.
 const OVERCHARGED_HIT_WINDOW: float = 1.5
 const FROZEN_TINT: Color = Color(0.45, 0.85, 1.6, 1.0)
+const BURNING_TINT: Color = Color(1.5, 2.1, 0.6, 1.0)
+const BURN_TICK: float = 0.25
 const MARKED_TINT: Color = Color(1.7, 1.7, 1.7, 1.0)
 # Half of the 1280x720 view minus a margin, so a Special is fully visible before it attacks.
 const VIEW_HALF_EXTENTS: Vector2 = Vector2(600.0, 325.0)
@@ -42,6 +44,9 @@ var knocked_timer: float = 0.0
 var shock_mark_timer: float = 0.0
 var freeze_timer: float = 0.0
 var overcharged_hit_timer: float = 0.0
+var burn_timer: float = 0.0
+var _burn_damage_per_second: float = 0.0
+var _burn_tick_timer: float = 0.0
 var spawn_grace_timer: float = 0.8
 ## Uniform scale of the visual. Subclasses animate this; hit reactions squash on top of it.
 var body_scale: float = 1.0
@@ -154,6 +159,39 @@ func apply_freeze(duration: float) -> void:
 	stun_timer = maxf(stun_timer, duration)
 
 
+## A hotter fire replaces a cooler one, never the other way around.
+func apply_burn(duration: float, damage_per_second: float) -> void:
+	if is_dead:
+		return
+	if burn_timer <= 0.0:
+		_burn_damage_per_second = 0.0
+		_burn_tick_timer = BURN_TICK
+	burn_timer = maxf(burn_timer, duration)
+	_burn_damage_per_second = maxf(_burn_damage_per_second, damage_per_second)
+
+
+func _update_burn(delta: float) -> void:
+	if burn_timer <= 0.0:
+		return
+	_burn_tick_timer -= delta
+	if _burn_tick_timer <= 0.0:
+		_burn_tick_timer += BURN_TICK
+		JuiceManager.trigger_burn_tick(global_position)
+		# Dealt before the timer runs down, so a death on the last tick still spreads the fire.
+		take_damage(_burn_damage_per_second * BURN_TICK)
+	burn_timer = maxf(burn_timer - delta, 0.0)
+
+
+## Pulled by a gravity well. The short stun also stops it from attacking on the way.
+func drag_toward(point: Vector2, speed: float) -> void:
+	if is_dead:
+		return
+	var offset: Vector2 = point - global_position
+	stun_timer = maxf(stun_timer, 0.12)
+	# Slows down near the middle instead of shooting out the other side.
+	_knockback_velocity = offset.normalized() * minf(speed, offset.length() * 8.0)
+
+
 func apply_shock_mark(duration: float) -> void:
 	shock_mark_timer = duration
 
@@ -215,13 +253,16 @@ func _next_path_point(target_position: Vector2) -> Vector2:
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
+	_update_burn(delta)
+	if is_dead:
+		return
 	spawn_grace_timer = maxf(spawn_grace_timer - delta, 0.0)
 	stun_timer = maxf(stun_timer - delta, 0.0)
 	knocked_timer = maxf(knocked_timer - delta, 0.0)
 	shock_mark_timer = maxf(shock_mark_timer - delta, 0.0)
 	freeze_timer = maxf(freeze_timer - delta, 0.0)
 	overcharged_hit_timer = maxf(overcharged_hit_timer - delta, 0.0)
-	modulate = FROZEN_TINT if freeze_timer > 0.0 else (MARKED_TINT if shock_mark_timer > 0.0 else Color.WHITE)
+	modulate = FROZEN_TINT if freeze_timer > 0.0 else _get_status_tint()
 	_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, KNOCKBACK_DECEL * delta)
 	var steer: Vector2 = Vector2.ZERO
 	if stun_timer <= 0.0 and knocked_timer <= 0.0:
@@ -241,6 +282,12 @@ func _physics_process(delta: float) -> void:
 		# Walking into a pillar: ignore the straight line for a moment and follow the navmesh.
 		_detour_timer = DETOUR_DURATION
 		_steer_timer = 0.0
+
+
+func _get_status_tint() -> Color:
+	if shock_mark_timer > 0.0:
+		return MARKED_TINT
+	return BURNING_TINT if burn_timer > 0.0 else Color.WHITE
 
 
 ## Push away from overlapping neighbors, stronger the deeper the overlap.

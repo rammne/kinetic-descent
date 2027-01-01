@@ -1,5 +1,5 @@
 extends TestSuite
-## Overclock hooks, all six mods, objectives and the descent loop (#15, #16, #17, #18).
+## Overclock hooks, every mod, objectives and the descent loop (#15, #16, #17, #18).
 
 const SWARMER: String = "res://scenes/enemies/swarmer.tscn"
 const BULWARK: String = "res://scenes/enemies/bulwark.tscn"
@@ -96,9 +96,11 @@ func test_chain_arc() -> void:
 	await wait_physics(2)
 	_equip([ChainArc.new()])
 	second_victim.take_damage(9999.0)
-	check_near(others[0].current_hp, 280.0, "no arc below 3.0x")
+	await wait_seconds(0.1)
+	check_near(others[0].current_hp, 280.0, "no arc below 2.0x")
 	player.set_overdrive(3.5)
 	victim.take_damage(9999.0)
+	await wait_seconds(0.1)
 	check_near(others[0].current_hp, 280.0 - 10.8, "nearest takes 60% weapon damage")
 	check_near(others[1].current_hp, 280.0 - 10.8, "second nearest too")
 	check_near(others[2].current_hp, 280.0, "third is spared")
@@ -141,6 +143,111 @@ func test_shock_mark() -> void:
 	check_near(bulwark.shock_mark_timer, 0.0, "mark is spent")
 
 
+func test_drafting_an_owned_overclock_upgrades_it() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	_equip([KineticOverclock.new(), KineticOverclock.new()])
+	check_eq(RunState.active_overclocks.size(), 1, "no second copy")
+	check_near(player.weapon.get_effective_fire_rate(), 8.5 * 1.8, "level II fire rate applies")
+	_equip([KineticOverclock.new(), KineticOverclock.new()])
+	check_near(player.weapon.get_effective_fire_rate(), 8.5 * 2.0, "levels stop at III")
+	for mod: OverclockResource in OverclockDB.create_all():
+		check_eq(mod.upgrade_notes.size(), 2, "%s describes both upgrades" % mod.display_name)
+
+
+func test_chain_arc_level_three_jumps_onward() -> void:
+	var player := spawn_player(Vector2(-900, 0))
+	var victim := _frozen_enemy(SWARMER, Vector2.ZERO)
+	for i: int in 3:
+		_frozen_enemy(SWARMER, Vector2(60 + i * 20, 0))
+	var out_of_reach := _frozen_enemy(SWARMER, Vector2(270, 0))
+	await wait_physics(2)
+	_equip([ChainArc.new(), ChainArc.new(), ChainArc.new()])
+	player.set_overdrive(3.0)
+	victim.take_damage(9999.0)
+	await wait_seconds(0.1)
+	check(out_of_reach.current_hp < 280.0, "an arc reaches past the first ring of enemies")
+
+
+func test_splitter_rounds() -> void:
+	spawn_player(Vector2(-400, 0))
+	var victim := _frozen_enemy(SWARMER, Vector2.ZERO, 1.0)
+	var others: Array[EnemyBase] = [_frozen_enemy(SWARMER, Vector2(60, 130)), _frozen_enemy(SWARMER, Vector2(60, -130))]
+	await wait_physics(2)
+	_equip([SplitterRounds.new()])
+	others[0].take_damage(1.0)
+	victim.current_hp = 5.0
+	var shot := spawn("res://scenes/combat/projectile.tscn", Vector2(-60, 0)) as Projectile
+	shot.initialize(Vector2.RIGHT, Projectile.OwnerFaction.PLAYER, 950.0, 18.0)
+	await wait_seconds(0.7)
+	check_near(others[0].current_hp, 279.0 - 12.6, "one split shot hunts the first enemy", 0.01)
+	check_near(others[1].current_hp, 280.0 - 12.6, "the other hunts the second", 0.01)
+	var blast_victim := _frozen_enemy(SWARMER, Vector2(0, 400), 1.0)
+	_frozen_enemy(SWARMER, Vector2(40, 400))
+	blast_victim.take_damage(9999.0)
+	await wait_physics(2)
+	check_eq(get_tree().get_node_count_in_group(Projectile.GROUP_NAME), 0, "only bullet kills split")
+
+
+func test_wildfire_burns_and_jumps() -> void:
+	spawn_player(Vector2(-600, 0))
+	var row: Array[EnemyBase] = []
+	for i: int in 3:
+		var enemy := spawn(SWARMER, Vector2(i * 110, 0)) as EnemyBase
+		enemy.move_speed = 0.0
+		row.append(enemy)
+	await wait_physics(2)
+	_equip([Wildfire.new()])
+	for overcharged: bool in [false, true]:
+		var shot := spawn("res://scenes/combat/projectile.tscn", Vector2(-80, 0)) as Projectile
+		shot.initialize(Vector2.RIGHT, Projectile.OwnerFaction.PLAYER, 950.0, 1.0, 0, overcharged)
+		await wait_seconds(0.2)
+		check_eq(row[0].burn_timer > 0.0, overcharged, "only an overcharged hit ignites (%s)" % overcharged)
+	row[0].take_damage(9999.0)
+	check(row[1].burn_timer > 0.0 and row[2].burn_timer <= 0.0, "fire jumps to enemies in reach")
+	await wait_seconds(5.6)
+	check_eq(get_tree().get_node_count_in_group(EnemyBase.GROUP_NAME), 0, "and burns down the whole row by itself")
+
+
+func test_thunderclap_strikes_the_crowd() -> void:
+	spawn_player()
+	var crowd: Array[EnemyBase] = []
+	for i: int in 4:
+		crowd.append(_frozen_enemy(SWARMER, Vector2(300 + i * 15, 0)))
+	var loner := _frozen_enemy(SWARMER, Vector2(-300, 0))
+	await wait_physics(2)
+	_equip([Thunderclap.new()])
+	for i: int in 11:
+		EventBus.enemy_died.emit(null, &"swarmer", Vector2.ZERO, 10)
+	await wait_seconds(0.3)
+	check_near(crowd[0].current_hp, 280.0, "nothing before the 12th kill")
+	EventBus.enemy_died.emit(null, &"swarmer", Vector2.ZERO, 10)
+	await wait_seconds(0.3)
+	check_near(crowd[0].current_hp, 220.0, "the 12th strikes the crowd")
+	check_near(loner.current_hp, 280.0, "not the loner")
+
+
+func test_singularity_needs_a_full_streak() -> void:
+	spawn_player()
+	var left := spawn(SWARMER, Vector2(190, 200)) as EnemyBase
+	var right := spawn(SWARMER, Vector2(190, -200)) as EnemyBase
+	for enemy: EnemyBase in [left, right]:
+		enemy.apply_floor_scaling(10.0)
+		enemy.move_speed = 0.0
+	await wait_physics(2)
+	_equip([Singularity.new()])
+	for i: int in 4:
+		EventBus.active_reload_triggered.emit(&"hit")
+	await wait_seconds(0.2)
+	check(absf(left.global_position.y) > 190.0, "nothing at x4")
+	EventBus.active_reload_triggered.emit(&"hit")
+	await wait_seconds(0.45)
+	check(left.global_position.distance_to(right.global_position) < 80.0, "x5 drags them together")
+	check(not left.can_deal_damage(), "dragged enemies cannot attack")
+	await wait_seconds(0.3)
+	check_near(left.current_hp, 220.0, "then it bursts")
+
+
 func test_all_overclocks_together() -> void:
 	var player := spawn_player()
 	for i: int in 30:
@@ -152,7 +259,7 @@ func test_all_overclocks_together() -> void:
 	EventBus.active_reload_triggered.emit(&"hit")
 	(get_tree().get_nodes_in_group(EnemyBase.GROUP_NAME)[0] as EnemyBase).take_damage(9999.0)
 	await wait_seconds(0.6)
-	check_eq(RunState.active_overclocks.size(), 6, "all six equipped")
+	check_eq(RunState.active_overclocks.size(), 10, "all ten equipped")
 	check_eq(get_tree().get_node_count_in_group(EnemyBase.GROUP_NAME), 0, "combined chain clears the pack")
 
 

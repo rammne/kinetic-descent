@@ -18,6 +18,17 @@ static func get_enemies_in_radius(tree: SceneTree, origin: Vector2, radius: floa
 	return found
 
 
+## The closest living enemies first, skipping everything in `exclude`.
+static func get_nearest_enemies(tree: SceneTree, origin: Vector2, radius: float, count: int, exclude: Array = []) -> Array[EnemyBase]:
+	var found: Array[EnemyBase] = []
+	for enemy: EnemyBase in get_enemies_in_radius(tree, origin, radius):
+		if enemy not in exclude:
+			found.append(enemy)
+	found.sort_custom(func(a: EnemyBase, b: EnemyBase) -> bool:
+		return a.global_position.distance_squared_to(origin) < b.global_position.distance_squared_to(origin))
+	return found.slice(0, count)
+
+
 ## Damages every living enemy in range, ignoring directional armor. Returns how many were hit.
 static func explode(tree: SceneTree, origin: Vector2, radius: float, damage: float, knockback: float = 0.0, exclude: Node = null) -> int:
 	var hits: int = 0

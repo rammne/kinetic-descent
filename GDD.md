@@ -99,7 +99,7 @@ Overdrive is the heartbeat of both combat power and leaderboard scoring.
 |---|---|---|---|---|
 | **T1 — Cold** | `1.0x` | `+0%` | Clean base mix, minimal bloom | Starting state |
 | **T2 — Warm** | `2.0x` | `+4%` | Hi-hat pulse enters, subtle weapon trails | `+0.10x` per Swarmer kill, `+0.35x` per Special kill |
-| **T3 — Charged** | `3.0x` | `+8%` | Bassline intensifies, Overclock T3 synergies activate | `+0.50x` per Active Reload |
+| **T3 — Charged** | `3.0x` | `+8%` | Bassline intensifies | `+0.50x` per Active Reload |
 | **T4 — Surge** | `4.0x` | `+12%` | Dynamic glow boost, louder/punchier gunfire | Chained Active Reloads and Special kills |
 | **T5 — OVERDRIVE** | `5.0x` | `+15%` | Max bloom, chromatic edge pulse, pitch-peaked kill chimes | **Decay**: Starts after `3.5s` without damage/kill. **Hit Penalty**: Taking damage drops 1 full tier (`-1.0x`). |
 
@@ -111,17 +111,25 @@ Overdrive is the heartbeat of both combat power and leaderboard scoring.
 - **Role**: Versatile, high-feedback kinetic rifle that rewards tracking, Active Reloads, and Overclock builds.
 - **Stats**: Damage `18`, Fire Rate `8.5 shots/s`, Mag Size `24`, Reload `1.1s`, Projectile Speed `950 px/s`, Spread `±2.5°` (tightens to `±1.0°` when Overcharged).
 
-### 5.2 MVP Weapon Overclocks (6 Transformative Mods)
+### 5.2 MVP Weapon Overclocks (10 Transformative Mods)
 Drafted `1-of-3` upon completing each floor's Micro-Objective. Inspired by DRG Overclocks—each visibly changes how you play rather than adding boring `+5% damage`.
 
-| Overclock | Type | Effect | Skill / Synergy Hook |
-|---|---|---|---|
-| **1. Shrapnel Burst** | Clean | Killing a Special blasts `5` piercing shards onward in a `90°` cone. | Line a Special up with the swarm behind it, then finish it. |
-| **2. Cryo Vent** | Balanced | Hitting an Active Reload unleashes a `160px` frost nova; frozen enemies shatter on death for AoE damage. | Turns reload timing into an offensive crowd-control nuke. |
-| **3. Chain Arc** | Balanced | While at Overdrive ≥ `3.0x`, every kill arcs lightning to `2` nearby enemies for `60%` weapon damage. | Rewards keeping Overdrive high without taking chip damage. |
-| **4. Volatile Shells** | Clean | Enemies killed within `1.5s` of an overcharged hit explode (`90px` radius, `35` dmg), chaining to others hit the same way. | Land an Active Reload → spray the pack → chain-detonate it. |
-| **5. Shock Mark** | Balanced | Landing an Active Reload marks enemies within `160px` for `2.5s`; the next shot on each is a guaranteed `2.5x` crit + hitstop, even through armor. | Reload up close to Bulwarks and Specials, then pick off the marked targets. |
-| **6. Kinetic Overclock** | Unstable | `+60%` fire rate and `+1` pierce, **but** Active Reload sweet-spot is `35%` narrower. | High-risk ceiling for leaderboard veterans. |
+**Design rule**: kills set something off. Chains ripple from enemy to enemy, and their sounds climb in pitch link by link.
+
+**Levels**: every Overclock has levels I to III. The draft offers an owned Overclock as its next level, and stops offering it at level III.
+
+| Overclock | Type | Level I | Level II | Level III |
+|---|---|---|---|---|
+| **1. Shrapnel Burst** | Clean | Killing a Special blasts `5` piercing shards onward in a `90°` cone | `8` shards, `130°` | `14` shards in every direction |
+| **2. Cryo Vent** | Balanced | Landing an Active Reload releases a `160px` frost nova; frozen enemies shatter on death for `30` damage | `210px`, `45` damage | `260px`, `65` damage |
+| **3. Chain Arc** | Balanced | At Overdrive ≥ `2.0x`, every kill arcs lightning to `2` nearby enemies for `60%` weapon damage | `3` enemies | Every arc jumps onward to `1` more enemy |
+| **4. Volatile Shells** | Clean | Enemies killed within `1.5s` of an overcharged hit explode (`90px`, `35` damage), chaining to others hit the same way | `110px`, `50` damage | `135px`, `70` damage |
+| **5. Shock Mark** | Balanced | Landing an Active Reload marks enemies within `160px` for `2.5s`; the next shot on each is a `2.5x` crit, even through armor | `210px`, `4s` | `260px`, `6s` |
+| **6. Kinetic Overclock** | Unstable | `+60%` fire rate and `+1` pierce, **but** the sweet spot is `35%` narrower | `+80%` fire rate | `+100%` fire rate, `+2` pierce |
+| **7. Splitter Rounds** | Clean | A bullet kill splits into `2` seeking shots for `70%` of its damage | `3` shots | `4` shots, which can split once more |
+| **8. Wildfire** | Balanced | Overcharged hits burn for `3s` at `12` damage per second; when a burning enemy dies, the fire jumps to `2` others | `18` per second, jumps to `3` | `26` per second, jumps to `4` |
+| **9. Thunderclap** | Clean | Every `12th` kill strikes the thickest crowd with lightning (`120px`, `60` damage) | Every `10th` kill, `145px`, `85` damage | Every `8th` kill, `175px`, `120` damage |
+| **10. Singularity** | Unstable | At a `x5` reload streak, each landed reload drags enemies within `300px` into a clump ahead of you, then bursts for `60` damage | From `x4`, `340px`, `90` damage | From `x3`, `400px`, `130` damage |
 
 *(Post-MVP Roadmap: Unlockable starting sidegrade weapons such as **Breach Shotgun**, **Rail-Lance**, and **Arc SMG**, each with unique Active Reload timing and Overclock pools.)*
 
@@ -244,7 +252,7 @@ $$\text{Kill Points} = \text{BaseEnemyValue} \times \text{OverdriveMultiplier} \
 | Feature Area | MVP Vertical Slice (Phase 1) | Post-MVP Expansion (Phase 2+) |
 |---|---|---|
 | **Weapons** | 1 (Pulse Carbine) | 4+ unlockable sidegrades (Breach Shotgun, Rail-Lance, Arc SMG) |
-| **Overclocks** | 6 transformative Overclocks | 24+ Overclocks + Weapon-specific Unstable tiers |
+| **Overclocks** | 10 transformative Overclocks with 3 levels each | 24+ Overclocks + Weapon-specific Unstable tiers |
 | **Enemies** | 4 (Swarmer, Pouncer, Spitter, Bulwark) | Boss Sectors every 5 floors, Puller (Smoker), Detonator (Bulk Detonator) |
 | **Objectives** | 2 (Charge Beacon, Shatter Nodes) | Escort Core, Fuse Overload, Cursed Mutator Floors |
 | **Leaderboards** | Local Endless + Daily Seed | Global Online Leaderboards + Friend Ranks + Daily Medals |

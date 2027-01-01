@@ -44,19 +44,23 @@ func test_gameplay_rolls_do_not_shift_the_run() -> void:
 	check_eq(cards, clean[0][2], "draft ignores how many enemies spawned")
 
 
-func test_draft_is_valid_and_skips_owned() -> void:
+func test_draft_is_valid_and_offers_upgrades() -> void:
 	var all: Array[OverclockResource] = OverclockDB.create_all()
+	for mod: OverclockResource in all:
+		mod.set_level(OverclockResource.MAX_LEVEL)
+	var count: int = all.size()
 	for seed_value: int in 200:
 		RunState.start_new_run(seed_value)
-		var owned: Array[Resource] = [all[seed_value % 6], all[(seed_value + 1) % 6]]
+		var maxed: OverclockResource = all[seed_value % count]
+		var started: OverclockResource = OverclockDB.create_all()[(seed_value + 1) % count]
 		var ids: Dictionary = {}
-		for mod: OverclockResource in OverclockDB.draft(RunState.make_stream_rng(OverclockDB.DRAFT_RNG_SALT), owned):
-			ids[mod.id] = true
-		if ids.size() != 3 or ids.has(all[seed_value % 6].id) or ids.has(all[(seed_value + 1) % 6].id):
-			check(false, "seed %d drafted %s" % [seed_value, ids.keys()])
+		for mod: OverclockResource in OverclockDB.draft(RunState.make_stream_rng(OverclockDB.DRAFT_RNG_SALT), [maxed, started]):
+			ids[mod.id] = mod.level
+		if ids.size() != 3 or ids.has(maxed.id) or int(ids.get(started.id, 2)) != 2:
+			check(false, "seed %d drafted %s" % [seed_value, ids])
 	var everything: Array[Resource] = []
 	everything.assign(all)
-	check_eq(OverclockDB.draft(RunState.make_stream_rng(1), everything).size(), 0, "nothing left once all are owned")
+	check_eq(OverclockDB.draft(RunState.make_stream_rng(1), everything).size(), 0, "nothing left once all are maxed")
 
 
 func test_arena_sweep() -> void:
