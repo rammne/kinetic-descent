@@ -6,7 +6,6 @@ const ACTIVE_RELOAD_BONUS: int = 50
 const OBJECTIVE_BONUS: float = 500.0
 
 var kills: int = 0
-var reload_streak: int = 0
 var best_reload_streak: int = 0
 var duration: float = 0.0
 
@@ -56,13 +55,10 @@ func _on_enemy_died(_enemy: Node, _archetype: StringName, _position: Vector2, ba
 	_add_score(kill_points(base_points, RunState.overdrive_multiplier, RunState.get_floor_score_multiplier()), &"kill")
 
 
-## The streak counts sweet-spot reloads in a row; letting one finish normally ends it too.
 func _on_active_reload_triggered(result: StringName) -> void:
 	if result != &"hit":
-		reload_streak = 0
 		return
-	reload_streak += 1
-	best_reload_streak = maxi(best_reload_streak, reload_streak)
+	best_reload_streak = maxi(best_reload_streak, RunState.reload_streak)
 	_add_score(ACTIVE_RELOAD_BONUS, &"active_reload")
 
 
@@ -82,7 +78,6 @@ func _on_player_died() -> void:
 
 func _on_run_started(_run_seed: int, _is_daily: bool) -> void:
 	kills = 0
-	reload_streak = 0
 	best_reload_streak = 0
 	duration = 0.0
 	_running = true
