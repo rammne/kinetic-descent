@@ -11,8 +11,7 @@ var _aim_assist_button: Button = null
 
 
 func _ready() -> void:
-	var endless: Button = UiKit.button("ENDLESS RUN", UiKit.CYAN, _start_run.bind(false))
-	_buttons.add_child(endless)
+	_buttons.add_child(UiKit.button("ENDLESS RUN", UiKit.CYAN, _start_run.bind(false)))
 	_buttons.add_child(UiKit.button("DAILY RUN", UiKit.CYAN, _start_run.bind(true)))
 	_buttons.add_child(UiKit.button("LEADERBOARD", Color.WHITE, _leaderboard.open))
 	_aim_assist_button = UiKit.button("", UiKit.MUTED, _toggle_aim_assist)
@@ -20,7 +19,7 @@ func _ready() -> void:
 	if not OS.has_feature("mobile"):
 		_buttons.add_child(UiKit.button("QUIT", UiKit.MUTED, get_tree().quit))
 	_refresh_aim_assist()
-	endless.grab_focus()
+
 
 
 func _start_run(daily: bool) -> void:

@@ -34,7 +34,15 @@ func _on_run_ended(summary: Dictionary) -> void:
 		return
 	_refresh()
 	visible = true
-	(_buttons.get_child(0) as Button).grab_focus()
+
+
+## Enter retries. RETRY is deliberately not focused: Space is also Dash, and a player
+## still mashing it when they die would skip their own results.
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if visible and key.pressed and not key.echo and key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		get_viewport().set_input_as_handled()
+		_retry()
 
 
 func _on_score_submitted(_success: bool, entry: Dictionary) -> void:
