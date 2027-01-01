@@ -7,7 +7,8 @@ const GROUP_NAME: StringName = &"enemies"
 const KNOCKBACK_DECEL: float = 1300.0
 const SIGHT_MASK: int = 33 # world (1) + destructible (32)
 const STEER_REFRESH: float = 0.25
-const WAYPOINT_REACHED: float = 14.0
+const NAV_AGENT_RADIUS: float = 16.0
+const WAYPOINT_TOLERANCE: float = 5.0
 const STALL_SPEED_RATIO: float = 0.3
 const DETOUR_DURATION: float = 0.6
 
@@ -34,6 +35,9 @@ var _steer_timer: float = 0.0
 var _steer_waypoint: Vector2 = Vector2.ZERO
 var _sees_target: bool = true
 var _detour_timer: float = 0.0
+# Kept small so a body touching cover first steps back onto the navmesh instead of cutting
+# the corner. Bodies wider than the baked agent can never touch a corner point, so they get slack.
+var _waypoint_reached: float = WAYPOINT_TOLERANCE
 
 
 func _ready() -> void:
@@ -41,6 +45,9 @@ func _ready() -> void:
 	max_hp = base_hp
 	current_hp = max_hp
 	spawn_grace_timer = spawn_grace_duration
+	var collider := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if collider != null and collider.shape is CircleShape2D:
+		_waypoint_reached += maxf((collider.shape as CircleShape2D).radius - NAV_AGENT_RADIUS, 0.0)
 	# Spread path refreshes across frames so a full horde never repaths at once.
 	_steer_timer = float(get_instance_id() % 16) / 16.0 * STEER_REFRESH
 
@@ -110,7 +117,7 @@ func has_line_of_sight(target_position: Vector2) -> bool:
 ## Direction to walk toward a target: straight when visible, along the navmesh when cover blocks it.
 func _steer_toward(target_position: Vector2, delta: float) -> Vector2:
 	_steer_timer -= delta
-	if _steer_timer <= 0.0 or (not _sees_target and global_position.distance_to(_steer_waypoint) < WAYPOINT_REACHED):
+	if _steer_timer <= 0.0 or (not _sees_target and global_position.distance_to(_steer_waypoint) < _waypoint_reached):
 		_steer_timer = STEER_REFRESH
 		_sees_target = _detour_timer <= 0.0 and has_line_of_sight(target_position)
 		if not _sees_target:
@@ -125,7 +132,7 @@ func _next_path_point(target_position: Vector2) -> Vector2:
 		return target_position
 	var path: PackedVector2Array = NavigationServer2D.map_get_path(map, global_position, target_position, true)
 	for point: Vector2 in path:
-		if global_position.distance_to(point) >= WAYPOINT_REACHED:
+		if global_position.distance_to(point) >= _waypoint_reached:
 			return point
 	return target_position
 
