@@ -65,6 +65,8 @@ func _draw() -> void:
 func _draw_teeth(origin: Vector2, along: Vector2, inward: Vector2, length: float, remaining: float) -> void:
 	var facing: float = maxf(_damage_direction.dot(-inward), 0.0)
 	var reach: float = TOOTH_MAX_LENGTH * (0.16 + 0.84 * facing) * remaining
+	if reach < 1.0:
+		return # too flat to triangulate
 	var count: int = ceili(length / TOOTH_SPACING)
 	for i: int in count:
 		var jitter: float = fposmod(sin(float(i) * 91.7 + origin.x + origin.y + float(_last_pose / 2)) * 437.5, 1.0)

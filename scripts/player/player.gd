@@ -147,10 +147,10 @@ func _physics_process(delta: float) -> void:
 
 	if weapon != null:
 		weapon.set_aim_direction(aim_direction)
-		weapon.set_firing(Input.is_action_pressed("fire") or _virtual_fire_pressed)
+		weapon.set_firing(_virtual_fire_pressed or (not TouchInput.active and Input.is_action_pressed("fire")))
 		if Input.is_action_just_pressed("reload"):
 			weapon.request_reload()
-		elif Input.is_action_just_pressed("fire"):
+		elif not TouchInput.active and Input.is_action_just_pressed("fire"):
 			weapon.request_attack_reload()
 
 	var move_input: Vector2 = _get_move_input()
@@ -228,7 +228,7 @@ func _get_move_input() -> Vector2:
 func _update_aim_direction() -> void:
 	if _virtual_aim_active:
 		aim_direction = _apply_aim_assist(_virtual_aim_direction)
-	elif is_inside_tree() and get_viewport() != null:
+	elif not TouchInput.active and is_inside_tree() and get_viewport() != null:
 		var to_mouse: Vector2 = get_global_mouse_position() - global_position
 		if to_mouse.length_squared() > 0.0001:
 			aim_direction = to_mouse.normalized()

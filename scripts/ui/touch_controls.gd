@@ -116,6 +116,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_disconnect_signals()
 	_release_all_inputs()
+	TouchInput.reset()
 
 
 ## Finger-up events are missed while the Overclock draft pauses the game, so let go of
@@ -231,6 +232,7 @@ func _sync_initial_player_state() -> void:
 func set_touch_visible(enabled: bool) -> void:
 	var was_visible: bool = _touch_visible
 	_touch_visible = enabled
+	TouchInput.active = enabled
 	visible = enabled
 	if _touch_root != null:
 		_touch_root.visible = enabled
@@ -362,6 +364,7 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	TouchInput.track(event)
 	if event is InputEventScreenTouch:
 		var touch_ev := event as InputEventScreenTouch
 		if not _touch_visible:
@@ -390,9 +393,8 @@ func _input(event: InputEvent) -> void:
 			set_touch_visible(false)
 		return
 
-	if event is InputEventMouseMotion or event is InputEventMouseButton:
-		if not _is_emulate_touch_from_mouse_enabled() and event.device != InputEvent.DEVICE_ID_EMULATION:
-			set_touch_visible(false)
+	if TouchInput.is_real_mouse(event) and not _is_emulate_touch_from_mouse_enabled():
+		set_touch_visible(false)
 
 
 func _handle_screen_touch(event: InputEventScreenTouch) -> bool:

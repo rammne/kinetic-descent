@@ -19,3 +19,6 @@ Thumbs.db
 *.tmp
 *.swp
 .vscode/
+
+# Exported builds
+build/

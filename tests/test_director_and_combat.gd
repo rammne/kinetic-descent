@@ -389,17 +389,49 @@ func test_reload_bar_stays_on_screen() -> void:
 		check(Rect2(Vector2.ZERO, view).encloses(bar), "bar fits with the ship at %s" % corner)
 
 
-func test_reticle_follows_the_input_device() -> void:
-	var reticle := spawn("res://scenes/ui/reticle.tscn") as Reticle
-	var touch := InputEventScreenTouch.new()
-	reticle._input(touch)
+func test_browser_mouse_events_do_not_break_touch() -> void:
+	var player := spawn_player()
+	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
+	await wait_physics(2)
+	var ammo: int = player.weapon.get_current_ammo()
+
+	# The move thumb lands. Godot also reports it as the left mouse button.
+	var down := InputEventScreenTouch.new()
+	down.pressed = true
+	down.index = 0
+	down.position = touch.get_left_stick_rest_center()
+	touch._input(down)
+	Input.action_press(&"fire")
+	await wait_seconds(0.3)
+	Input.action_release(&"fire")
+	check_eq(player.weapon.get_current_ammo(), ammo, "moving does not fire the gun")
+
+	# The aim thumb drags. Browsers also send a mouse move that looks real.
+	var aim := InputEventScreenTouch.new()
+	aim.pressed = true
+	aim.index = 1
+	aim.position = touch.get_right_stick_rest_center()
+	touch._input(aim)
 	var mouse := InputEventMouseMotion.new()
-	mouse.device = InputEvent.DEVICE_ID_EMULATION
-	reticle._input(mouse)
-	check(reticle._touch_mode, "mouse events emulated from touch keep touch mode")
-	mouse.device = 0
-	reticle._input(mouse)
-	check(not reticle._touch_mode, "a real mouse brings the crosshair back")
+	mouse.device = 32
+	touch._input(mouse)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = aim.position + Vector2(0.0, -touch.get_stick_radius())
+	touch._input(drag)
+	await wait_seconds(0.3)
+	check(touch.is_touch_visible() and touch.is_virtual_firing(), "the sticks keep hold of both thumbs")
+	check(player.aim_direction.dot(Vector2.UP) > 0.99, "the gun follows the stick, not the finger position")
+	check(player.weapon.get_current_ammo() < ammo, "the aim stick fires")
+
+	# Both thumbs up and a pause: now it really is a mouse.
+	for index: int in 2:
+		var up := InputEventScreenTouch.new()
+		up.index = index
+		touch._input(up)
+	TouchInput._last_touch_ms -= TouchInput.SETTLE_MS
+	touch._input(mouse)
+	check(not touch.is_touch_visible() and not TouchInput.active, "a real mouse hides the touch controls")
 
 
 func test_aim_thumb_tap_hits_active_reload_and_never_jams() -> void:
@@ -438,3 +470,4 @@ func test_menu_fits_on_screen() -> void:
 	await wait_physics(3)
 	var column: Rect2 = (menu.get_node("Center/Column") as Control).get_global_rect()
 	check(column.position.y >= 0.0 and column.end.y <= menu.size.y, "title and every button fit (%s in %s)" % [column, menu.size])
+	check(not (menu.get_node("Center/Column/Title") as Label).text.contains("\r"), "the title has no stray line break")
