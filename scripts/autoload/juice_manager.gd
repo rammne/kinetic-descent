@@ -274,6 +274,14 @@ func trigger_bullet_hit(hit_position: Vector2, hit_direction: Vector2, target: N
 		play_sfx(&"bullet_hit", _vfx_rng.randf_range(0.94, 1.08), -5.0)
 
 
+## Generic explosion feedback for reflected orbs and Overclock detonations.
+func trigger_blast(pos: Vector2, radius: float, color: Color) -> void:
+	trigger_screen_shake(5.0)
+	_spawn_ring(pos, 10.0, radius, 0.24, color, 5.0)
+	_spawn_triangle_shards(pos, 8, 150.0, 340.0, 0.28, color, 7.5)
+	play_sfx(&"explosion", _vfx_rng.randf_range(1.15, 1.3), -6.0)
+
+
 func play_sfx(sfx_id: StringName, pitch_scale: float = 1.0, volume_db: float = 0.0) -> void:
 	if not _sfx_bank.has(sfx_id) or _sfx_players.is_empty():
 		return

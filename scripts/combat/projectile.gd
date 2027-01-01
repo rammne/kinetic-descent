@@ -17,6 +17,12 @@ const MASK_ENEMY_HIT: int = 35 # world (1) + player (2) + destructible (32)
 const MAX_TRAIL_POINTS_NORMAL: int = 5
 const MAX_TRAIL_POINTS_OVERCHARGED: int = 8
 
+const GROUP_NAME: StringName = &"projectiles"
+const REFLECTED_BLAST_RADIUS: float = 95.0
+const REFLECTED_BLAST_DAMAGE_RATIO: float = 0.6
+const REFLECTED_BLAST_KNOCKBACK: float = 320.0
+const REFLECTED_LIFETIME: float = 2.0
+
 const COLOR_PLAYER_NORMAL: Color = Color(0.88, 0.98, 1.0, 1.0)
 const COLOR_PLAYER_NORMAL_TRAIL: Color = Color(0.55, 0.92, 1.0, 0.45)
 const COLOR_OVERCHARGED: Color = Color(0.0, 0.960784, 1.0, 1.0) # #00F5FF
@@ -48,6 +54,7 @@ var _trail_curve: Curve = null
 
 
 func _ready() -> void:
+	add_to_group(GROUP_NAME)
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
 	if not area_entered.is_connected(_on_area_entered):
@@ -109,6 +116,7 @@ func reflect(new_direction: Vector2, speed_mult: float = 1.8, damage_mult: float
 	damage *= damage_mult
 	is_parryable = false
 	is_reflected = true
+	lifetime = REFLECTED_LIFETIME
 	_hit_ids.clear()
 	_clear_trail()
 	_apply_collision_profile()
@@ -189,6 +197,9 @@ func _handle_player_projectile_hit(target: Node) -> void:
 
 		hit_target.emit(enemy, hit_pos, dealt)
 		_spawn_impact_sparks()
+		# Reflected shots plow through Swarmers and detonate on anything tougher.
+		if is_reflected and not enemy.is_special:
+			return
 		_consume_pierce_or_destroy()
 		return
 
@@ -253,6 +264,7 @@ func _destroy(spawn_sparks: bool, fade_tracer: bool) -> void:
 		return
 	_destroyed = true
 
+	_on_impact()
 	if spawn_sparks:
 		_spawn_impact_sparks()
 	if fade_tracer:
@@ -266,6 +278,20 @@ func _destroy(spawn_sparks: bool, fade_tracer: bool) -> void:
 	visible = false
 	set_physics_process(false)
 	queue_free()
+
+
+## Called once when the projectile ends, for any reason. Subclasses extend this.
+func _on_impact() -> void:
+	if not is_reflected or not is_inside_tree():
+		return
+	CombatUtils.explode(
+		get_tree(),
+		global_position,
+		REFLECTED_BLAST_RADIUS,
+		damage * REFLECTED_BLAST_DAMAGE_RATIO,
+		REFLECTED_BLAST_KNOCKBACK
+	)
+	JuiceManager.trigger_blast(global_position, REFLECTED_BLAST_RADIUS, COLOR_REFLECTED_TRAIL)
 
 
 func _get_bolt_color() -> Color:
