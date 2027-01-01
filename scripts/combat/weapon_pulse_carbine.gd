@@ -19,6 +19,9 @@ const EARLY_PRESS_GRACE: float = 0.3
 const LATE_PRESS_GRACE: float = 0.15
 ## Hidden slack on both sides of the sweet spot, covering input and display delay.
 const SWEET_SPOT_FORGIVENESS: float = 0.04
+## Bolts grow 6% per drafted level, up to the tenth.
+const SHOT_GROWTH: float = 0.06
+const SHOT_GROWTH_LEVELS: int = 10
 const MUZZLE_FLASH_DURATION: float = 0.045
 
 const MUZZLE_FLASH_NORMAL_COLOR: Color = Color(0.86, 0.98, 1.0, 0.90)
@@ -46,6 +49,10 @@ const MUZZLE_FLASH_OVERCHARGED_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.98)
 var fire_rate_mult: float = 1.0
 var bonus_pierce: int = 0
 var sweet_spot_scale: float = 1.0
+## Each shot wears the color of the next owned Overclock, and grows with every level drafted.
+var _shot_tints: Array[Color] = []
+var _shot_size: float = 1.0
+var _shot_count: int = 0
 
 var _current_ammo: int = 24
 var _reload_state: ReloadState = ReloadState.READY
@@ -198,7 +205,9 @@ func _trigger_muzzle_flash(spawn_pos: Vector2, shot_dir: Vector2) -> void:
 	_muzzle_flash.color = MUZZLE_FLASH_OVERCHARGED_COLOR if overcharged else MUZZLE_FLASH_NORMAL_COLOR
 	# Mirrored and resized every shot so rapid fire never looks like one repeated sprite.
 	# Uses the global RNG: `_rng` drives seeded bullet spread and must not be disturbed.
-	var size: float = randf_range(0.75, 1.15) * (1.3 if overcharged else 1.0)
+	if not _shot_tints.is_empty() and not overcharged:
+		_muzzle_flash.color = _shot_tints[_shot_count % _shot_tints.size()].lerp(Color.WHITE, 0.45)
+	var size: float = randf_range(0.75, 1.15) * (1.3 if overcharged else 1.0) * _shot_size
 	_muzzle_flash.scale = Vector2(size, size if randf() < 0.5 else -size)
 	_muzzle_flash.modulate.a = 1.0
 	_muzzle_flash.visible = true
@@ -281,6 +290,9 @@ func try_fire() -> bool:
 		is_overcharged()
 	)
 
+	if not _shot_tints.is_empty():
+		proj.set_look(_shot_tints[_shot_count % _shot_tints.size()], _shot_size)
+		_shot_count += 1
 	_current_ammo -= 1
 	_fire_cooldown = 1.0 / maxf(get_effective_fire_rate(), 0.001)
 	_trigger_muzzle_flash(spawn_pos, shot_dir)
@@ -406,6 +418,11 @@ func set_overclock_modifiers(new_fire_rate_mult: float, new_bonus_pierce: int, n
 	fire_rate_mult = new_fire_rate_mult
 	bonus_pierce = new_bonus_pierce
 	sweet_spot_scale = new_sweet_spot_scale
+
+
+func set_shot_look(tints: Array[Color], total_levels: int) -> void:
+	_shot_tints = tints
+	_shot_size = 1.0 + SHOT_GROWTH * float(mini(total_levels, SHOT_GROWTH_LEVELS))
 
 
 func get_reload_progress() -> float:

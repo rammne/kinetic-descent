@@ -43,6 +43,10 @@ var seek_target: EnemyBase = null
 
 var direction: Vector2 = Vector2.RIGHT
 
+## Looks only: the color and size the installed Overclocks give this shot.
+var _tint: Color = Color.TRANSPARENT
+var _look_scale: float = 1.0
+
 var _hit_ids: Dictionary = {}
 var _last_hit_id: int = 0
 var _destroyed: bool = false
@@ -118,6 +122,13 @@ func initialize(
 		visible = true
 		set_physics_process(true)
 	_apply_collision_profile()
+	_configure_tracer()
+	_apply_visuals()
+
+
+func set_look(tint: Color, look_scale: float) -> void:
+	_tint = tint
+	_look_scale = look_scale
 	_configure_tracer()
 	_apply_visuals()
 
@@ -289,12 +300,16 @@ func _get_bolt_color() -> Color:
 		return COLOR_ENEMY
 	if is_overcharged:
 		return COLOR_OVERCHARGED
+	if _tint.a > 0.0:
+		return _tint.lerp(Color.WHITE, 0.55)
 	return COLOR_PLAYER_NORMAL
 
 
 func _get_trail_color() -> Color:
 	if faction == OwnerFaction.ENEMY:
 		return COLOR_ENEMY_TRAIL
+	if _tint.a > 0.0:
+		return Color(_tint, 0.9)
 	if is_overcharged:
 		return COLOR_OVERCHARGED_TRAIL
 	return COLOR_PLAYER_NORMAL_TRAIL
@@ -307,9 +322,9 @@ func _apply_visuals() -> void:
 	if faction == OwnerFaction.ENEMY:
 		_visual.scale = Vector2(1.15, 1.15)
 	elif is_overcharged:
-		_visual.scale = Vector2(1.3, 1.25)
+		_visual.scale = Vector2(1.3, 1.25) * _look_scale
 	else:
-		_visual.scale = Vector2.ONE
+		_visual.scale = Vector2.ONE * _look_scale
 
 
 func _configure_tracer() -> void:
@@ -331,9 +346,9 @@ func _configure_tracer() -> void:
 	if faction == OwnerFaction.ENEMY:
 		_tracer.width = 2.5
 	elif is_overcharged:
-		_tracer.width = 4.0
+		_tracer.width = 4.0 * _look_scale
 	else:
-		_tracer.width = 2.0
+		_tracer.width = (2.0 if _tint.a <= 0.0 else 3.0) * _look_scale
 
 	var trail_color: Color = _get_trail_color()
 	var grad := Gradient.new()
