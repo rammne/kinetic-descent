@@ -26,10 +26,6 @@ func on_equipped(_player: Node) -> void:
 	pass
 
 
-func on_parry(_player: Node, _position: Vector2, _direction: Vector2, _target: Node) -> void:
-	pass
-
-
 func on_active_reload(_player: Node, _position: Vector2) -> void:
 	pass
 

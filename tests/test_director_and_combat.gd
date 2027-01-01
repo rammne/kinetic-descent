@@ -46,50 +46,6 @@ func test_dash_pressed_too_early_is_dropped() -> void:
 	check(player.can_dash(), "press 400ms early does not fire")
 
 
-func test_shove_is_buffered() -> void:
-	var player := spawn_player()
-	await wait_physics(2)
-	player.perform_shove_parry(Vector2.RIGHT)
-	await wait_seconds(player.shove_cooldown - 0.05)
-	player.perform_shove_parry(Vector2.RIGHT)
-	await wait_physics(5)
-	check(player.get_shove_cooldown_remaining() > 0.5, "buffered shove restarted the cooldown")
-
-
-# --- Parry & reflection ---
-
-func test_parry_reflects_orb() -> void:
-	var player := spawn_player()
-	await wait_physics(2)
-	var orb := spawn(ORB, Vector2(75, 0)) as AcidOrb
-	orb.launch_at(Vector2.ZERO, 200.0, 14.0)
-	await wait_physics(2)
-	player.perform_shove_parry(Vector2.RIGHT)
-	check(orb.is_reflected, "orb reflected")
-	check_eq(orb.faction, Projectile.OwnerFaction.PLAYER, "ownership swapped")
-	check_near(orb.speed, 360.0, "1.8x speed")
-	check_near(orb.damage, 42.0, "3x damage")
-	check_near(player.overdrive_multiplier, 1.75, "parry grants Overdrive")
-
-
-func test_reflected_orb_pierces_swarmer_and_explodes_on_special() -> void:
-	var swarmer := spawn(SWARMER, Vector2(100, 0)) as EnemyBase
-	var special := spawn(SPITTER, Vector2(220, 0)) as EnemyBase
-	var bystander := spawn(SWARMER, Vector2(220, 70)) as EnemyBase
-	for enemy: EnemyBase in [swarmer, special, bystander]:
-		enemy.set_physics_process(false)
-		enemy.apply_floor_scaling(10.0)
-	var orb := spawn(ORB) as AcidOrb
-	orb.launch_at(Vector2(-100, 0), 200.0, 14.0)
-	orb.reflect(Vector2.RIGHT)
-	await wait_seconds(1.0)
-	check_near(swarmer.current_hp, 238.0, "swarmer takes the direct hit only")
-	check(special.current_hp < 650.0 - 42.0, "special takes direct hit plus blast")
-	check(bystander.current_hp < 280.0, "blast reaches a bystander")
-	check(not is_instance_valid(orb), "orb is consumed")
-	check_eq(get_tree().get_node_count_in_group(AcidPool.GROUP_NAME), 0, "reflected orb leaves no pool")
-
-
 # --- Enemies ---
 
 func test_bulwark_armor_and_rear_core() -> void:
@@ -107,16 +63,26 @@ func test_bulwark_armor_and_rear_core() -> void:
 	check_near(bulwark.current_hp, 175.0, "rear bullet deals 18 x 2.5")
 
 
-func test_bulwark_slam_hits_and_can_be_parried() -> void:
+func test_bulwark_slam_hits_and_can_be_dodged() -> void:
 	var player := spawn_player()
 	var bulwark := spawn(BULWARK, Vector2(60, 0)) as Bulwark
 	await wait_seconds(0.8 + Bulwark.WINDUP_DURATION + Bulwark.SLAM_DURATION + 0.15)
 	check_near(player.current_hp, 75.0, "unanswered slam deals 25")
-	check(await wait_until(bulwark.is_parryable, 5.0), "next slam opens a parry window")
-	player.perform_shove_parry(Vector2.RIGHT)
-	check(bulwark.stun_timer > 1.0, "parry stuns the Bulwark")
-	await wait_seconds(0.4)
-	check_near(player.current_hp, 75.0, "parried slam deals no damage")
+	check(await wait_until(func() -> bool: return bulwark._state == Bulwark.State.SLAM, 5.0), "the Bulwark slams again")
+	player.perform_dash(player.global_position.direction_to(bulwark.global_position))
+	await wait_seconds(0.3)
+	check_near(player.current_hp, 75.0, "dodging through the slam avoids it")
+	check_near(bulwark.get_hit_multiplier(player.global_position.direction_to(bulwark.global_position)), 2.5, "and leaves the rear core open")
+
+
+func test_dodging_sideways_beats_a_pouncer_lunge() -> void:
+	var player := spawn_player()
+	var pouncer := spawn(POUNCER, Vector2(370, 0)) as Pouncer
+	check(await wait_until(func() -> bool: return pouncer._state == Pouncer.State.LUNGE, 4.0), "the Pouncer lunges")
+	player.perform_dash(Vector2.UP)
+	await wait_seconds(0.5)
+	check_near(player.current_hp, 100.0, "the lunge misses")
+	check(pouncer._state == Pouncer.State.RECOVER, "and leaves it open to shots")
 
 
 func test_spitter_telegraphs_then_leaves_a_pool() -> void:
@@ -138,11 +104,11 @@ func test_spitter_telegraphs_then_leaves_a_pool() -> void:
 	check_eq(get_tree().get_node_count_in_group(AcidPool.GROUP_NAME), 0, "pool expires after 4s")
 
 
-func test_shove_cancels_spitter_charge() -> void:
+func test_blast_cancels_spitter_charge() -> void:
 	var player := spawn_player()
 	var spitter := spawn(SPITTER, Vector2(300, 0)) as Spitter
 	await wait_seconds(1.0)
-	spitter.apply_knockback(Vector2.RIGHT * 100.0, 5.0)
+	spitter.apply_knockback(Vector2.RIGHT * 100.0)
 	await wait_seconds(1.0)
 	check_near(player.current_hp, 100.0, "interrupted Spitter never fires")
 
@@ -269,7 +235,7 @@ func test_special_cap_is_respected() -> void:
 	check_eq(worst, 2, "floor 1 allows exactly 2 simultaneous Specials")
 
 
-# --- Reload on attack, shove impact ---
+# --- Reload on attack ---
 
 func _press(action: StringName) -> void:
 	Input.action_press(action)
@@ -313,21 +279,38 @@ func test_holding_attack_never_jams() -> void:
 	check_eq(results, [&"normal"] as Array[StringName], "holding fire through a reload is a normal reload")
 
 
-func test_shove_pushes_140_pixels_and_freezes_only_on_contact() -> void:
+func test_dodge_in_the_sweet_spot_lands_the_active_reload() -> void:
 	var player := spawn_player()
 	await wait_physics(2)
-	player.perform_shove_parry(Vector2.RIGHT)
-	check_near(Engine.time_scale, 1.0, "shoving air has no hitstop")
-	await wait_seconds(player.shove_cooldown + 0.05)
-	var enemy := spawn(SWARMER, Vector2(50, 0)) as EnemyBase
-	enemy.apply_floor_scaling(10.0)
-	enemy.move_speed = 0.0
+	var weapon := player.weapon
+	for elapsed: float in [0.1, 0.35, 0.5, 0.8]:
+		weapon._overcharge_timer = 0.0
+		weapon._start_reload()
+		weapon._reload_elapsed = elapsed
+		player.perform_dash(Vector2.RIGHT)
+		check(player.is_dashing(), "the dodge itself always happens")
+		check(not weapon.is_jammed(), "a dodge at %.2fs never jams" % elapsed)
+		check_eq(weapon.is_overcharged(), elapsed == 0.5, "a dodge at %.2fs only hits inside the sweet spot" % elapsed)
+		check_eq(weapon.can_attempt_active_reload(), elapsed != 0.5, "a dodge at %.2fs keeps the chance unless it hits" % elapsed)
+		await wait_seconds(player.dash_cooldown + 0.05)
+
+
+func test_dodge_reload_needs_a_real_dodge() -> void:
+	var player := spawn_player()
 	await wait_physics(2)
-	var start: float = enemy.global_position.x
-	player.perform_shove_parry(Vector2.RIGHT)
-	check(Engine.time_scale < 0.01, "contact freezes the game briefly")
-	await wait_seconds(0.55)
-	check_near(enemy.global_position.x - start, 140.0, "swarmer travels the GDD distance", 8.0)
+	var weapon := player.weapon
+	player.perform_dash(Vector2.RIGHT)
+	weapon._start_reload()
+	weapon._reload_elapsed = 0.5
+	player.perform_dash(Vector2.RIGHT)
+	check(not weapon.is_overcharged(), "pressing Dodge on cooldown does not reload")
+	await wait_seconds(player.dash_cooldown - 0.05)
+	player.perform_dash(Vector2.RIGHT)
+	weapon._overcharge_timer = 0.0
+	weapon._start_reload()
+	weapon._reload_elapsed = 0.45
+	await wait_seconds(0.12)
+	check(weapon.is_overcharged(), "a buffered dodge counts when it fires")
 
 
 func test_impact_frames_are_rate_limited_and_optional() -> void:
@@ -406,23 +389,23 @@ func test_browser_mouse_events_do_not_break_touch() -> void:
 	Input.action_release(&"fire")
 	check_eq(player.weapon.get_current_ammo(), ammo, "moving does not fire the gun")
 
-	# The aim thumb drags. Browsers also send a mouse move that looks real.
-	var aim := InputEventScreenTouch.new()
-	aim.pressed = true
-	aim.index = 1
-	aim.position = touch.get_right_stick_rest_center()
-	touch._input(aim)
+	# Both thumbs work. Browsers also send a mouse move that looks real.
+	var attack := InputEventScreenTouch.new()
+	attack.pressed = true
+	attack.index = 1
+	attack.position = touch.get_button_center(&"attack")
+	touch._input(attack)
 	var mouse := InputEventMouseMotion.new()
 	mouse.device = 32
 	touch._input(mouse)
 	var drag := InputEventScreenDrag.new()
-	drag.index = 1
-	drag.position = aim.position + Vector2(0.0, -touch.get_stick_radius())
+	drag.index = 0
+	drag.position = down.position + Vector2(0.0, -touch.get_stick_radius())
 	touch._input(drag)
 	await wait_seconds(0.3)
-	check(touch.is_touch_visible() and touch.is_virtual_firing(), "the sticks keep hold of both thumbs")
+	check(touch.is_touch_visible() and touch.is_virtual_firing(), "the controls keep hold of both thumbs")
 	check(player.aim_direction.dot(Vector2.UP) > 0.99, "the gun follows the stick, not the finger position")
-	check(player.weapon.get_current_ammo() < ammo, "the aim stick fires")
+	check(player.weapon.get_current_ammo() < ammo, "Attack fires")
 
 	# Both thumbs up and a pause: now it really is a mouse.
 	for index: int in 2:
@@ -434,14 +417,14 @@ func test_browser_mouse_events_do_not_break_touch() -> void:
 	check(not touch.is_touch_visible() and not TouchInput.active, "a real mouse hides the touch controls")
 
 
-func test_aim_thumb_tap_hits_active_reload_and_never_jams() -> void:
+func test_attack_press_hits_active_reload_and_never_jams() -> void:
 	var player := spawn_player()
 	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
 	await wait_physics(2)
 	var weapon := player.weapon
 	var tap := InputEventScreenTouch.new()
 	tap.pressed = true
-	tap.position = touch.get_right_stick_rest_center()
+	tap.position = touch.get_button_center(&"attack")
 	var lift := InputEventScreenTouch.new()
 	for elapsed: float in [0.1, 0.35, 0.5]:
 		weapon._overcharge_timer = 0.0
@@ -456,8 +439,8 @@ func test_aim_thumb_tap_hits_active_reload_and_never_jams() -> void:
 
 func test_touch_buttons_are_big_and_do_not_overlap() -> void:
 	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
-	var ids: Array[StringName] = [&"shove", &"dash", &"reload"]
-	check(touch.get_button_radius(&"reload") >= touch.get_button_radius(&"dash"), "Reload is no harder to hit than Dash")
+	var ids: Array[StringName] = [&"attack", &"dodge", &"reload"]
+	check(touch.get_button_radius(&"dodge") > touch.get_button_radius(&"reload"), "Dodge is the easier one to hit")
 	for i: int in ids.size():
 		for j: int in range(i + 1, ids.size()):
 			var gap: float = touch.get_button_center(ids[i]).distance_to(touch.get_button_center(ids[j]))
@@ -473,26 +456,49 @@ func test_menu_fits_on_screen() -> void:
 	check(not (menu.get_node("Center/Column/Title") as Label).text.contains("\r"), "the title has no stray line break")
 
 
-func test_shove_hits_enemies_behind_without_turning() -> void:
+func test_attack_drag_shoots_one_way_while_moving_another() -> void:
 	var player := spawn_player()
-	var behind := spawn("res://scenes/enemies/swarmer.tscn", Vector2(-55, 0)) as EnemyBase
-	var beside := spawn("res://scenes/enemies/swarmer.tscn", Vector2(0, 60)) as EnemyBase
-	behind.set_physics_process(false)
-	beside.set_physics_process(false)
+	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
+	touch.set_touch_visible(true)
 	await wait_physics(2)
-	player.perform_shove_parry(Vector2.RIGHT)
-	check(behind.shoved_timer > 0.0, "an enemy directly behind is shoved")
-	check(beside.shoved_timer > 0.0, "an enemy to the side is shoved")
-	check(player._active_shove_direction.dot(Vector2.LEFT) > 0.99, "the swing leans toward the nearest enemy")
-	check(player.aim_direction.dot(Vector2.RIGHT) > 0.99, "the ship keeps aiming forward")
-
-
-func test_parry_sends_things_along_the_aim_or_straight_back() -> void:
-	var player := spawn_player()
+	var ammo: int = player.weapon.get_current_ammo()
+	var thumb := InputEventScreenTouch.new()
+	thumb.pressed = true
+	thumb.position = touch.get_left_stick_rest_center()
+	touch._input(thumb)
+	var drag := InputEventScreenDrag.new()
+	drag.position = thumb.position + Vector2(-touch.get_stick_radius(), 0.0)
+	touch._input(drag)
 	await wait_physics(2)
-	player._shove_aim = Vector2.RIGHT
-	check_eq(player._get_parry_direction(Vector2.from_angle(0.6)), Vector2.RIGHT, "a threat in front follows the aim")
-	check_eq(player._get_parry_direction(Vector2.LEFT), Vector2.LEFT, "a threat from behind goes straight back")
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "the ship faces where it moves")
+	check_eq(player.weapon.get_current_ammo(), ammo, "moving does not fire")
+
+	var attack := InputEventScreenTouch.new()
+	attack.pressed = true
+	attack.index = 1
+	attack.position = touch.get_button_center(&"attack")
+	touch._input(attack)
+	await wait_seconds(0.2)
+	check(player.weapon.get_current_ammo() < ammo, "a plain press fires")
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "and does not turn the ship")
+
+	var slide := InputEventScreenDrag.new()
+	slide.index = 1
+	slide.position = attack.position + Vector2(40.0, 0.0)
+	touch._input(slide)
+	touch._input(drag)
+	await wait_physics(3)
+	check(player.aim_direction.dot(Vector2.RIGHT) > 0.99, "dragging Attack shoots behind")
+	check(player.velocity.x < 0.0, "while the ship keeps backing away")
+
+	attack.pressed = false
+	touch._input(attack)
+	await wait_physics(2)
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "after Attack the ship faces its movement again")
+	thumb.pressed = false
+	touch._input(thumb)
+	await wait_physics(2)
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "and keeps that facing at rest")
 
 
 func test_results_screen_receives_taps_after_death() -> void:

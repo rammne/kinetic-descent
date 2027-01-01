@@ -276,8 +276,7 @@ func try_fire() -> bool:
 		projectile_speed,
 		damage,
 		get_effective_pierce(),
-		is_overcharged(),
-		false
+		is_overcharged()
 	)
 
 	_current_ammo -= 1
@@ -298,8 +297,8 @@ func request_attack_reload() -> void:
 		request_reload()
 
 
-## Touch: a fresh tap with the aiming thumb, so nobody has to reach for the Reload button.
-## The same tap also grabs the aim stick, so a mistimed one spends the chance but never jams.
+## Touch: a fresh press of Attack, so nobody has to reach for the Reload button.
+## That press also means "keep shooting", so a mistimed one spends the chance but never jams.
 func request_tap_reload() -> void:
 	if not can_attempt_active_reload() or _reload_elapsed < EARLY_PRESS_GRACE:
 		return
@@ -307,6 +306,13 @@ func request_tap_reload() -> void:
 		request_reload()
 	else:
 		_active_reload_attempted = true
+
+
+## A dodge inside the sweet spot also lands the Active Reload. Dodging is how the player stays
+## alive, so a dodge at any other moment leaves the reload and its chance untouched.
+func request_dodge_reload() -> void:
+	if can_attempt_active_reload() and _is_in_sweet_spot():
+		request_reload()
 
 
 func can_attempt_active_reload() -> bool:
@@ -350,20 +356,6 @@ func request_reload() -> void:
 			_jam_timer = jam_duration
 			EventBus.active_reload_triggered.emit(&"miss")
 			EventBus.reload_progress_changed.emit(get_reload_progress(), true, ss_start_norm, ss_end_norm)
-
-
-func refill_ammo_ratio(ratio: float) -> void:
-	if ratio <= 0.0:
-		return
-	var refill_amount: int = ceili(float(mag_size) * ratio)
-	_current_ammo = mini(_current_ammo + refill_amount, mag_size)
-	if _current_ammo >= mag_size and _reload_state != ReloadState.READY:
-		_reload_state = ReloadState.READY
-		_reload_elapsed = 0.0
-		_jam_timer = 0.0
-		_active_reload_attempted = false
-		EventBus.reload_progress_changed.emit(1.0, false, _get_sweet_spot_start_norm(), _get_sweet_spot_end_norm())
-	EventBus.ammo_changed.emit(_current_ammo, mag_size, is_overcharged())
 
 
 func is_reloading() -> bool:

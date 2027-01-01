@@ -1,7 +1,8 @@
 class_name Pouncer
 extends EnemyBase
 ## Stalks the player, coils with a white laser-line telegraph, lunges, then recovers.
-## Parryable only while lunging. A parry or shove cancels a coil/lunge in progress (#07).
+## The lunge direction locks when it starts, so a dodge to the side makes it miss. A blast or
+## stun cancels a coil or lunge in progress (#07).
 
 enum State { STALK, COIL, LUNGE, RECOVER }
 
@@ -37,7 +38,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
-	if stun_timer > 0.0 or shoved_timer > 0.0:
+	if stun_timer > 0.0 or knocked_timer > 0.0:
 		if _state == State.COIL or _state == State.LUNGE:
 			_enter_state(State.RECOVER)
 	else:
@@ -71,7 +72,6 @@ func _update_state(delta: float) -> void:
 
 func _enter_state(new_state: State) -> void:
 	_state = new_state
-	parryable_window_active = false
 	_telegraph_line.visible = false
 	match new_state:
 		State.STALK:
@@ -84,7 +84,6 @@ func _enter_state(new_state: State) -> void:
 			_state_timer = LUNGE_DURATION
 			_lunge_dir = _aim_dir
 			_hit_this_lunge = false
-			parryable_window_active = true
 		State.RECOVER:
 			_state_timer = RECOVER_DURATION
 

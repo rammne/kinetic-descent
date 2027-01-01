@@ -3,8 +3,6 @@ extends Node
 
 # --- Player, Weapon & Overdrive ---
 signal overdrive_changed(multiplier: float, tier: int)
-signal parry_landed(position: Vector2, direction: Vector2, parried_target: Node)
-signal shove_triggered(position: Vector2, direction: Vector2)
 signal dash_triggered(position: Vector2, direction: Vector2)
 signal active_reload_triggered(result: StringName)
 signal reload_progress_changed(progress: float, active: bool, sweet_spot_start: float, sweet_spot_end: float)

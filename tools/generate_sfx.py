@@ -602,90 +602,6 @@ def master_stereo(
 # ==============================================================================
 
 
-def synth_parry_clang(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Hero Ultrakill-style kinetic steel parry clang + vacuum sub-drop + arc."""
-    rng = random.Random(seed)
-    dur = 0.62
-    n = int(dur * SR)
-    L, R = new_stereo(n)
-    det = rng.uniform(0.990, 1.010)
-    f0 = D5 * det
-
-    # 1) Razor metallic strike transient (0-16 ms)
-    tr_n = int(0.024 * SR)
-    hp = Biquad()
-    hp.set_highpass(3400.0 * rng.uniform(0.95, 1.05), 0.9)
-    tr_hp = hp.process_buffer(white_noise(tr_n, rng))
-    for i in range(tr_n):
-        tr_hp[i] *= math.exp(-(i / SR) * 280.0) * 1.4
-    mix_mono(L, R, tr_hp, gain=1.05, pan=0.0)
-
-    click_hi = exp_pitch_drop(int(0.032 * SR), 5400.0 * det, 1850.0 * det, 0.004, 0.008, 0.12)
-    click_mid = exp_pitch_drop(int(0.036 * SR), 980.0 * det, 260.0 * det, 0.006, 0.011, 0.15, sat_drive=2.3)
-    mix_mono(L, R, click_hi, gain=0.80, pan=rng.uniform(-0.14, 0.14))
-    mix_mono(L, R, click_mid, gain=0.72, pan=0.0)
-
-    # 2) Rich FM steel anvil ring (L/R stereo detuned beating)
-    steel_l = fm_voice(
-        n, f0 * 0.996,
-        ratios=[(1.50, 4.8, 0.058), (2.31, 3.2, 0.038), (3.92, 1.6, 0.025)],
-        tau_amp=0.145, attack_ms=0.2, pitch_env=(1.028, 0.012),
-    )
-    steel_r = fm_voice(
-        n, f0 * 1.004,
-        ratios=[(1.50, 4.6, 0.060), (2.31, 3.3, 0.040), (3.92, 1.5, 0.027)],
-        tau_amp=0.145, attack_ms=0.2, pitch_env=(1.024, 0.012),
-        phase_offset=0.25,
-    )
-    mix_stereo(L, R, steel_l, steel_r, gain=0.66)
-
-    # Inharmonic upper steel modal partials for forged-blade brilliance
-    modes = [
-        (1.00, 0.40, 0.185, 0.7),
-        (1.50, 0.36, 0.150, 1.3),
-        (2.31, 0.34, 0.120, 1.9),
-        (3.19, 0.30, 0.095, 2.3),
-        (4.68, 0.24, 0.072, 2.8),
-        (6.14, 0.18, 0.052, 3.1),
-        (7.85, 0.12, 0.038, 3.6),
-    ]
-    for ratio, g, tau, beat in modes:
-        freq_l = f0 * ratio - beat * 0.5
-        freq_r = f0 * ratio + beat * 0.5
-        ml = exp_pitch_drop(n, freq_l * 1.018, freq_l, 0.008, tau, 0.15)
-        mr = exp_pitch_drop(n, freq_r * 1.018, freq_r, 0.008, tau, 0.15)
-        mix_stereo(L, R, ml, mr, gain=g * 0.58)
-
-    # 3) Micro-delayed vacuum slam sub-drop (9 ms offset)
-    sub_off = int(rng.uniform(0.008, 0.012) * SR)
-    sub = exp_pitch_drop(n - sub_off, 192.0 * det, 44.0, 0.042, 0.145, 0.8, sat_drive=2.1, harmonic2=0.20)
-    mix_mono(L, R, sub, gain=0.84, pan=0.0, offset=sub_off)
-
-    # 4) High-voltage cyan arc crackle panned wide
-    arc_off = int(0.010 * SR)
-    arc_n = int(0.28 * SR)
-    arc_l, arc_r = new_stereo(arc_n)
-    for _ in range(22):
-        pos = int(rng.uniform(0.0, 0.23) * SR)
-        span = int(rng.uniform(0.002, 0.006) * SR)
-        amp = rng.uniform(0.32, 0.92) * math.exp(-(pos / SR) * 9.5)
-        gl, gr = pan_gains(rng.uniform(-0.92, 0.92))
-        for k in range(span):
-            if pos + k < arc_n:
-                s = rng.uniform(-1.0, 1.0) * amp * (1.0 - k / span)
-                arc_l[pos + k] += s * gl
-                arc_r[pos + k] += s * gr
-    bp_l, bp_r = Biquad(), Biquad()
-    bp_l.set_bandpass(rng.uniform(5200.0, 6800.0), 1.3)
-    bp_r.set_bandpass(rng.uniform(5600.0, 7400.0), 1.3)
-    mix_stereo(L, R, bp_l.process_buffer(arc_l), bp_r.process_buffer(arc_r), gain=0.72, offset=arc_off)
-
-    L, R = parallel_multiband_saturate(L, R, drive=2.6, mix=0.38)
-    L, R = apply_eq_stereo(L, R, [("peak", 3600.0, 1.1, 4.0), ("highshelf", 7200.0, 0.85, 3.5)])
-    L, R = apply_arena_room(L, R, mix=0.17, damp=0.35)
-    return master_stereo(L, R, target_peak_dbfs=-0.5, attack_guard_ms=0.2, tail_fade_ms=85.0, limiter_drive=1.45)
-
-
 def synth_ammo_low(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
     """Short dry bolt tick for the last rounds. The game raises its pitch shot by shot."""
     rng = random.Random(seed)
@@ -1035,88 +951,6 @@ def synth_player_hit(seed: int, var_idx: int) -> Tuple[List[float], List[float]]
     return master_stereo(L, R, target_peak_dbfs=-0.8, attack_guard_ms=0.2, tail_fade_ms=70.0, limiter_drive=1.38)
 
 
-def synth_shove(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Pneumatic kinetic shockwave cone: chest thump + big mid-high air blast rush."""
-    rng = random.Random(seed)
-    dur = 0.26
-    n = int(dur * SR)
-    L, R = new_stereo(n)
-    det = rng.uniform(0.95, 1.05)
-
-    # 1) Tight chest-punching air thump (trimmed slightly so blast rush dominates)
-    thump = exp_pitch_drop(int(0.095 * SR), 240.0 * det, 58.0 * det, 0.018, 0.034, 0.25, sat_drive=2.2, harmonic2=0.18)
-    mix_mono(L, R, thump, gain=0.66, pan=0.0)
-
-    # Snappy metallic valve release crack (0-18 ms)
-    val_n = int(0.028 * SR)
-    val_hp = Biquad()
-    val_hp.set_highpass(2200.0 * det, 1.1)
-    val = val_hp.process_buffer(white_noise(val_n, rng))
-    for i in range(val_n):
-        val[i] *= math.exp(-(i / SR) * 200.0)
-    mix_mono(L, R, val, gain=1.15, pan=0.0)
-
-    # 2) Wide mid-high swept compressed-air blast (4.2 kHz -> 620 Hz)
-    src_l = [0.42 * p + 0.58 * w for p, w in zip(pink_noise(n, rng), white_noise(n, rng))]
-    src_r = [0.42 * p + 0.58 * w for p, w in zip(pink_noise(n, rng), white_noise(n, rng))]
-    bl_l = sweep_filter(src_l, "bandpass", lambda u: exp_lerp(4200.0 * det, 620.0 * det, u ** 0.65), q=1.5, block=16)
-    bl_r = sweep_filter(src_r, "bandpass", lambda u: exp_lerp(3950.0 * det, 680.0 * det, u ** 0.65), q=1.5, block=16)
-    for i in range(n):
-        t = i / SR
-        env = math.sin(min(1.0, t / 0.005) * math.pi * 0.5) * math.exp(-t * 14.0)
-        bl_l[i] *= env
-        bl_r[i] *= env
-    mix_stereo(L, R, bl_l, bl_r, gain=1.45)
-
-    # 3) Pressure-release air hiss sheen (3.2-9 kHz)
-    hs_hp = Biquad()
-    hs_hp.set_highpass(3400.0, 0.8)
-    hs_l = hs_hp.process_buffer(white_noise(n, rng))
-    hs_r_flt = Biquad()
-    hs_r_flt.set_highpass(3400.0, 0.8)
-    hs_r = hs_r_flt.process_buffer(white_noise(n, rng))
-    for i in range(n):
-        t = i / SR
-        env = math.sin(min(1.0, t / 0.008) * math.pi * 0.5) * math.exp(-t * 18.0)
-        hs_l[i] *= env
-        hs_r[i] *= env
-    mix_stereo(L, R, hs_l, hs_r, gain=0.48)
-
-    L, R = parallel_multiband_saturate(L, R, drive=2.2, mix=0.30)
-    L, R = apply_eq_stereo(L, R, [("peak", 2200.0, 0.9, 4.0), ("highshelf", 4800.0, 0.85, 3.0), ("lowshelf", 140.0, 0.9, -2.5)])
-    L, R = apply_arena_room(L, R, mix=0.12, damp=0.38)
-    return master_stereo(L, R, target_peak_dbfs=-1.2, attack_guard_ms=0.2, tail_fade_ms=52.0, limiter_drive=1.30)
-
-
-def synth_shove_hit(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Body blow layered under the shove when it connects: low slam, slap, and debris rattle."""
-    rng = random.Random(seed)
-    n = int(0.3 * SR)
-    L, R = new_stereo(n)
-    det = rng.uniform(0.95, 1.05)
-    slam = exp_pitch_drop(int(0.2 * SR), 190.0 * det, 42.0 * det, 0.022, 0.07, 0.3, sat_drive=3.0, harmonic2=0.25)
-    mix_mono(L, R, slam, gain=1.2, pan=0.0)
-    slap_n = int(0.05 * SR)
-    band = Biquad()
-    band.set_bandpass(1150.0 * det, 0.8)
-    slap = band.process_buffer(white_noise(slap_n, rng))
-    for i in range(slap_n):
-        slap[i] *= math.exp(-(i / SR) * 85.0)
-    mix_mono(L, R, slap, gain=2.1, pan=0.0)
-    for pan in (-0.5, 0.5):
-        rattle_n = int(0.16 * SR)
-        high = Biquad()
-        high.set_bandpass(2600.0 * det, 1.4)
-        rattle = high.process_buffer(white_noise(rattle_n, rng))
-        for i in range(rattle_n):
-            t = i / SR
-            rattle[i] *= math.exp(-t * 26.0) * (1.0 if math.sin(t * 2.0 * math.pi * 47.0) > 0.2 else 0.15)
-        mix_mono(L, R, rattle, gain=0.4, pan=pan)
-    L, R = parallel_multiband_saturate(L, R, drive=2.6, mix=0.35)
-    L, R = apply_arena_room(L, R, mix=0.10, damp=0.4)
-    return master_stereo(L, R, target_peak_dbfs=-1.0, attack_guard_ms=0.2, tail_fade_ms=50.0, limiter_drive=1.4)
-
-
 def synth_dash(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
     """Agile kinetic blink / jet-whip: crisp launch + bright Doppler wind-slice."""
     rng = random.Random(seed)
@@ -1460,15 +1294,12 @@ def synth_portal_open(seed: int, var_idx: int) -> Tuple[List[float], List[float]
 
 MANIFEST: List[Tuple[str, Callable[[int, int], Tuple[List[float], List[float]]], int, int]] = [
     ("ammo_low",      synth_ammo_low,      2, 1501),
-    ("parry_clang",   synth_parry_clang,   2, 1001),
     ("reload_hit",    synth_reload_hit,    2, 2001),
     ("reload_miss",   synth_reload_miss,   2, 3001),
     ("reload_normal", synth_reload_normal, 2, 4001),
     ("kill_chime",    synth_kill_chime,    3, 5001),
     ("special_kill",  synth_special_kill,  2, 6001),
     ("player_hit",    synth_player_hit,    2, 7001),
-    ("shove",         synth_shove,         3, 8001),
-    ("shove_hit",     synth_shove_hit,     3, 8501),
     ("dash",          synth_dash,          3, 9001),
     ("bullet_hit",    synth_bullet_hit,    3, 10001),
     ("explosion",     synth_explosion,     3, 11001),
@@ -1595,14 +1426,12 @@ def build_audition_reel(reel_path: Path, samples_by_id: dict) -> None:
         reel_r.extend([0.0] * post_gap)
 
     order = [
-        "parry_clang",
         "reload_hit",
         "reload_miss",
         "reload_normal",
         "kill_chime",
         "special_kill",
         "player_hit",
-        "shove",
         "dash",
         "bullet_hit",
         "explosion",

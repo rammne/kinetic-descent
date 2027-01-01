@@ -2,7 +2,7 @@ class_name LeaderboardPanel
 extends CanvasLayer
 ## Top 10 local scores with Endless and Daily tabs (#23).
 
-const COLUMNS: Array[String] = ["RANK", "SCORE", "FLOOR", "KILLS", "PARRY STREAK", "DATE"]
+const COLUMNS: Array[String] = ["RANK", "SCORE", "FLOOR", "KILLS", "RELOAD STREAK", "DATE"]
 
 var _mode: StringName = &"endless"
 
@@ -36,7 +36,7 @@ func _on_scores_fetched(mode: StringName, entries: Array[Dictionary]) -> void:
 	for i: int in entries.size():
 		var entry: Dictionary = entries[i]
 		var color: Color = UiKit.CYAN if i == 0 else Color.WHITE
-		for value: Variant in [i + 1, entry["score"], entry["floor"], entry["kills"], entry["best_parry_streak"], entry.get("date", "-")]:
+		for value: Variant in [i + 1, entry["score"], entry["floor"], entry["kills"], entry["best_reload_streak"], entry.get("date", "-")]:
 			_add_cell(str(value), color)
 	if entries.is_empty():
 		_add_cell("No runs yet", UiKit.MUTED)

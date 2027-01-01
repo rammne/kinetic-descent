@@ -11,7 +11,6 @@ const MAX_MULTIPLIER: float = 5.0
 const SWARMER_KILL_GAIN: float = 0.10
 const SPECIAL_KILL_GAIN: float = 0.35
 const ACTIVE_RELOAD_HIT_GAIN: float = 0.50
-const PERFECT_PARRY_GAIN: float = 0.75
 const DAMAGE_TIER_DROP: float = 1.0
 
 const TIER_NAMES: Array[StringName] = [
@@ -112,8 +111,6 @@ func _connect_signals() -> void:
 		EventBus.enemy_died.connect(_on_enemy_died)
 	if not EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
 		EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
-	if not EventBus.parry_landed.is_connected(_on_parry_landed):
-		EventBus.parry_landed.connect(_on_parry_landed)
 	if not EventBus.player_damaged.is_connected(_on_player_damaged):
 		EventBus.player_damaged.connect(_on_player_damaged)
 	if not EventBus.player_died.is_connected(_on_player_died):
@@ -137,10 +134,6 @@ func _on_enemy_died(enemy: Node, archetype: StringName, _position: Vector2, _bas
 func _on_active_reload_triggered(result: StringName) -> void:
 	if result == &"hit":
 		add_overdrive(ACTIVE_RELOAD_HIT_GAIN, true)
-
-
-func _on_parry_landed(_position: Vector2, _direction: Vector2, _parried_target: Node) -> void:
-	add_overdrive(PERFECT_PARRY_GAIN, true)
 
 
 func _on_player_damaged(_amount: float, _current_hp: float, _max_hp: float, _source_position: Vector2) -> void:

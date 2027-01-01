@@ -1,6 +1,6 @@
 class_name Projectile
 extends Area2D
-## Base projectile contract shared by Pulse Carbine (#06), Spitter orbs (#11), and Parry reflection (#10).
+## Base projectile contract shared by Pulse Carbine (#06) and Spitter orbs (#11).
 
 signal hit_target(target: Node, hit_position: Vector2, dealt_damage: float)
 
@@ -18,17 +18,11 @@ const MAX_TRAIL_POINTS_NORMAL: int = 5
 const MAX_TRAIL_POINTS_OVERCHARGED: int = 8
 
 const GROUP_NAME: StringName = &"projectiles"
-const REFLECTED_BLAST_RADIUS: float = 95.0
-const REFLECTED_BLAST_DAMAGE_RATIO: float = 0.6
-const REFLECTED_BLAST_KNOCKBACK: float = 320.0
-const REFLECTED_LIFETIME: float = 2.0
 
 const COLOR_PLAYER_NORMAL: Color = Color(0.88, 0.98, 1.0, 1.0)
 const COLOR_PLAYER_NORMAL_TRAIL: Color = Color(0.55, 0.92, 1.0, 0.45)
 const COLOR_OVERCHARGED: Color = Color(0.0, 0.960784, 1.0, 1.0) # #00F5FF
 const COLOR_OVERCHARGED_TRAIL: Color = Color(0.0, 0.960784, 1.0, 0.85)
-const COLOR_REFLECTED: Color = Color(1.0, 1.0, 1.0, 1.0)
-const COLOR_REFLECTED_TRAIL: Color = Color(0.25, 0.98, 1.0, 0.95)
 const COLOR_ENEMY: Color = Color(0.486275, 0.988235, 0.0, 1.0) # #7CFC00
 const COLOR_ENEMY_TRAIL: Color = Color(0.486275, 0.988235, 0.0, 0.55)
 
@@ -38,10 +32,8 @@ const COLOR_ENEMY_TRAIL: Color = Color(0.486275, 0.988235, 0.0, 0.55)
 @export var pierce_remaining: int = 0
 @export var lifetime: float = 2.0
 @export var is_overcharged: bool = false
-@export var is_parryable: bool = false
 
 var direction: Vector2 = Vector2.RIGHT
-var is_reflected: bool = false
 
 var _hit_ids: Dictionary = {}
 var _destroyed: bool = false
@@ -85,8 +77,7 @@ func initialize(
 	new_speed: float = 950.0,
 	new_damage: float = 18.0,
 	new_pierce: int = 0,
-	overcharged: bool = false,
-	parryable: bool = false
+	overcharged: bool = false
 ) -> void:
 	direction = spawn_direction.normalized() if spawn_direction.length_squared() > 0.0001 else Vector2.RIGHT
 	rotation = direction.angle()
@@ -95,30 +86,12 @@ func initialize(
 	damage = new_damage
 	pierce_remaining = new_pierce
 	is_overcharged = overcharged
-	is_parryable = parryable
-	is_reflected = false
 	_hit_ids.clear()
 	_destroyed = false
 	_clear_trail()
 	if is_inside_tree():
 		visible = true
 		set_physics_process(true)
-	_apply_collision_profile()
-	_configure_tracer()
-	_apply_visuals()
-
-
-func reflect(new_direction: Vector2, speed_mult: float = 1.8, damage_mult: float = 3.0) -> void:
-	faction = OwnerFaction.PLAYER
-	direction = new_direction.normalized() if new_direction.length_squared() > 0.0001 else Vector2.RIGHT
-	rotation = direction.angle()
-	speed *= speed_mult
-	damage *= damage_mult
-	is_parryable = false
-	is_reflected = true
-	lifetime = REFLECTED_LIFETIME
-	_hit_ids.clear()
-	_clear_trail()
 	_apply_collision_profile()
 	_configure_tracer()
 	_apply_visuals()
@@ -186,11 +159,13 @@ func _handle_player_projectile_hit(target: Node) -> void:
 			# A marked target always takes the crit, even through frontal armor.
 			multiplier = maxf(multiplier, EnemyBase.BLINK_CRIT_MULTIPLIER)
 			JuiceManager.trigger_hitstop(30.0)
-		if multiplier <= 0.0 and not is_reflected:
+		if multiplier <= 0.0:
 			_deflect_off_armor(hit_pos)
 			return
 
-		var dealt: float = damage * maxf(multiplier, 1.0 if is_reflected else 0.0)
+		var dealt: float = damage * multiplier
+		if is_overcharged:
+			enemy.overcharged_hit_timer = EnemyBase.OVERCHARGED_HIT_WINDOW
 		enemy.take_damage(dealt, direction, multiplier > 1.0)
 		var flash_target: Node = enemy if is_instance_valid(enemy) and not enemy.is_dead else null
 		JuiceManager.trigger_bullet_hit(hit_pos, direction, flash_target)
@@ -200,9 +175,6 @@ func _handle_player_projectile_hit(target: Node) -> void:
 			tree.call_group(&"overdrive_system", &"notify_damage_dealt")
 
 		hit_target.emit(enemy, hit_pos, dealt)
-		# Reflected shots plow through Swarmers and detonate on anything tougher.
-		if is_reflected and not enemy.is_special:
-			return
 		_consume_pierce_or_destroy()
 		return
 
@@ -284,21 +256,10 @@ func _destroy(spawn_sparks: bool, fade_tracer: bool) -> void:
 
 ## Called once when the projectile ends, for any reason. Subclasses extend this.
 func _on_impact() -> void:
-	if not is_reflected or not is_inside_tree():
-		return
-	CombatUtils.explode(
-		get_tree(),
-		global_position,
-		REFLECTED_BLAST_RADIUS,
-		damage * REFLECTED_BLAST_DAMAGE_RATIO,
-		REFLECTED_BLAST_KNOCKBACK
-	)
-	JuiceManager.trigger_blast(global_position, REFLECTED_BLAST_RADIUS, COLOR_REFLECTED_TRAIL)
+	pass
 
 
 func _get_bolt_color() -> Color:
-	if is_reflected:
-		return COLOR_REFLECTED
 	if faction == OwnerFaction.ENEMY:
 		return COLOR_ENEMY
 	if is_overcharged:
@@ -307,8 +268,6 @@ func _get_bolt_color() -> Color:
 
 
 func _get_trail_color() -> Color:
-	if is_reflected:
-		return COLOR_REFLECTED_TRAIL
 	if faction == OwnerFaction.ENEMY:
 		return COLOR_ENEMY_TRAIL
 	if is_overcharged:
@@ -320,9 +279,7 @@ func _apply_visuals() -> void:
 	if _visual == null:
 		return
 	_visual.color = _get_bolt_color()
-	if is_reflected:
-		_visual.scale = Vector2(1.45, 1.35)
-	elif faction == OwnerFaction.ENEMY:
+	if faction == OwnerFaction.ENEMY:
 		_visual.scale = Vector2(1.15, 1.15)
 	elif is_overcharged:
 		_visual.scale = Vector2(1.3, 1.25)
@@ -331,9 +288,7 @@ func _apply_visuals() -> void:
 
 
 func _configure_tracer() -> void:
-	if is_reflected:
-		_max_trail_points = MAX_TRAIL_POINTS_OVERCHARGED
-	elif is_overcharged and faction == OwnerFaction.PLAYER:
+	if is_overcharged and faction == OwnerFaction.PLAYER:
 		_max_trail_points = MAX_TRAIL_POINTS_OVERCHARGED
 	else:
 		_max_trail_points = MAX_TRAIL_POINTS_NORMAL
@@ -348,9 +303,7 @@ func _configure_tracer() -> void:
 	_tracer.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	_tracer.end_cap_mode = Line2D.LINE_CAP_ROUND
 
-	if is_reflected:
-		_tracer.width = 4.5
-	elif faction == OwnerFaction.ENEMY:
+	if faction == OwnerFaction.ENEMY:
 		_tracer.width = 2.5
 	elif is_overcharged:
 		_tracer.width = 4.0

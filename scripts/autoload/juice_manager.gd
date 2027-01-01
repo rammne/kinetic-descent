@@ -14,7 +14,6 @@ const SFX_MUFFLE_CUTOFF_HZ: float = 550.0
 const SFX_OPEN_CUTOFF_HZ: float = 20500.0
 const KILL_COMBO_SEMITONES: Array[int] = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24]
 const SFX_MANIFEST: Dictionary = {
-	&"parry_clang": ["parry_clang_01.wav", "parry_clang_02.wav"],
 	&"ammo_low": ["ammo_low_01.wav", "ammo_low_02.wav"],
 	&"reload_hit": ["reload_hit_01.wav", "reload_hit_02.wav"],
 	&"reload_miss": ["reload_miss_01.wav", "reload_miss_02.wav"],
@@ -22,8 +21,6 @@ const SFX_MANIFEST: Dictionary = {
 	&"kill_chime": ["kill_chime_01.wav", "kill_chime_02.wav", "kill_chime_03.wav"],
 	&"special_kill": ["special_kill_01.wav", "special_kill_02.wav"],
 	&"player_hit": ["player_hit_01.wav", "player_hit_02.wav"],
-	&"shove": ["shove_01.wav", "shove_02.wav", "shove_03.wav"],
-	&"shove_hit": ["shove_hit_01.wav", "shove_hit_02.wav", "shove_hit_03.wav"],
 	&"dash": ["dash_01.wav", "dash_02.wav", "dash_03.wav"],
 	&"bullet_hit": ["bullet_hit_01.wav", "bullet_hit_02.wav", "bullet_hit_03.wav"],
 	&"explosion": ["explosion_01.wav", "explosion_02.wav", "explosion_03.wav"],
@@ -45,7 +42,6 @@ const MAX_RINGS: int = 16
 const MAX_SHARDS: int = 140
 const MAX_FLASH_MATERIALS: int = 16
 const MAX_BURSTS: int = 24
-const MAX_SKIDS: int = 24
 const MAX_DEBRIS_TRIANGLES: int = 420
 
 const INK: Color = Color(0.02, 0.027, 0.043, 1.0)
@@ -54,7 +50,6 @@ const IMPACT_POSE_USEC: int = 33000
 const IMPACT_MIN_INTERVAL_USEC: int = 400000
 const LOW_AMMO_ROUNDS: int = 6
 const BURST_LIFE: float = 0.1
-const SKID_LIFE: float = 0.34
 
 const TELEGRAPH_START_RADIUS: float = 54.0
 const TELEGRAPH_END_RADIUS: float = 18.0
@@ -135,7 +130,6 @@ var _shards: Array[Dictionary] = []
 var _telegraphs: Array[Dictionary] = []
 var _arcs: Array[Dictionary] = []
 var _bursts: Array[Dictionary] = []
-var _skids: Array[Dictionary] = []
 # Settled enemy fragments, stored as flat triangles so the whole floor is one draw call.
 var _debris_points: PackedVector2Array = PackedVector2Array()
 var _debris_colors: PackedColorArray = PackedColorArray()
@@ -371,27 +365,6 @@ func trigger_bullet_hit(hit_position: Vector2, hit_direction: Vector2, target: N
 	if now_usec - _last_bullet_hit_sfx_usec >= BULLET_HIT_SFX_COOLDOWN_USEC:
 		_last_bullet_hit_sfx_usec = now_usec
 		play_sfx(&"bullet_hit", _vfx_rng.randf_range(0.94, 1.08), -5.0)
-
-
-## Everything that separates a shove that connects from one that hits air. The freeze, kick
-## and punch grow with the number of enemies caught, so clumping a horde pays off.
-func trigger_shove_impact(origin: Vector2, direction: Vector2, targets: Array[EnemyBase]) -> void:
-	var weight: float = clampf(float(targets.size()) / 5.0, 0.2, 1.0)
-	trigger_hitstop(lerpf(35.0, 75.0, weight))
-	trigger_screen_shake(lerpf(5.0, 12.0, weight), direction)
-	trigger_zoom_punch(lerpf(1.015, 1.05, weight), 0.16)
-	for enemy: EnemyBase in targets:
-		if not is_instance_valid(enemy):
-			continue
-		var at: Vector2 = enemy.global_position
-		var push: Vector2 = origin.direction_to(at)
-		if not enemy.is_dead:
-			trigger_hit_flash(enemy, 0.13)
-			_spawn_skid(enemy)
-		# On the near side of the body, so the squashed enemy stays visible.
-		_spawn_burst(at - push * enemy.get_body_radius() * 1.2, push, 22.0 if enemy.is_special else 14.0, COLOR_WHITE)
-	_spawn_spark_burst(origin + direction * 46.0, direction, 6 + targets.size(), 420.0, 780.0, 0.2, COLOR_WHITE, 0.85, 20.0)
-	play_sfx(&"shove_hit", _vfx_rng.randf_range(0.96, 1.05) - 0.1 * weight, lerpf(-2.0, 1.5, weight))
 
 
 ## A shot ending on a wall, cover or the player.
@@ -635,8 +608,6 @@ func _reset_audio_muffle() -> void:
 
 
 func _connect_events() -> void:
-	if not EventBus.parry_landed.is_connected(_on_parry_landed):
-		EventBus.parry_landed.connect(_on_parry_landed)
 	if not EventBus.ammo_changed.is_connected(_on_ammo_changed):
 		EventBus.ammo_changed.connect(_on_ammo_changed)
 	if not EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
@@ -647,8 +618,6 @@ func _connect_events() -> void:
 		EventBus.player_damaged.connect(_on_player_damaged)
 	if not EventBus.player_died.is_connected(_on_player_died):
 		EventBus.player_died.connect(_on_player_died)
-	if not EventBus.shove_triggered.is_connected(_on_shove_triggered):
-		EventBus.shove_triggered.connect(_on_shove_triggered)
 	if not EventBus.dash_triggered.is_connected(_on_dash_triggered):
 		EventBus.dash_triggered.connect(_on_dash_triggered)
 	if not EventBus.cover_destroyed.is_connected(_on_cover_destroyed):
@@ -666,8 +635,6 @@ func _connect_events() -> void:
 
 
 func _disconnect_events() -> void:
-	if EventBus.parry_landed.is_connected(_on_parry_landed):
-		EventBus.parry_landed.disconnect(_on_parry_landed)
 	if EventBus.ammo_changed.is_connected(_on_ammo_changed):
 		EventBus.ammo_changed.disconnect(_on_ammo_changed)
 	if EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
@@ -678,8 +645,6 @@ func _disconnect_events() -> void:
 		EventBus.player_damaged.disconnect(_on_player_damaged)
 	if EventBus.player_died.is_connected(_on_player_died):
 		EventBus.player_died.disconnect(_on_player_died)
-	if EventBus.shove_triggered.is_connected(_on_shove_triggered):
-		EventBus.shove_triggered.disconnect(_on_shove_triggered)
 	if EventBus.dash_triggered.is_connected(_on_dash_triggered):
 		EventBus.dash_triggered.disconnect(_on_dash_triggered)
 	if EventBus.cover_destroyed.is_connected(_on_cover_destroyed):
@@ -699,24 +664,6 @@ func _disconnect_events() -> void:
 # ==============================================================================
 # EventBus Handlers (GDD §9)
 # ==============================================================================
-
-func _on_parry_landed(pos: Vector2, direction: Vector2, parried_target: Node) -> void:
-	var contact: Vector2 = pos + direction * 40.0
-	if parried_target is Node2D:
-		contact = (parried_target as Node2D).global_position
-		trigger_hit_flash(parried_target, 0.16)
-		if parried_target is EnemyBase:
-			_spawn_skid(parried_target as EnemyBase)
-	trigger_hitstop(60.0)
-	trigger_impact_frame(contact, 2)
-	trigger_screen_shake(10.0, direction)
-	trigger_zoom_punch(1.06, 0.14)
-	_spawn_burst(contact, direction, 54.0, COLOR_WHITE)
-	_spawn_ring(pos, 14.0, 128.0, 0.24, COLOR_WHITE, 9.0)
-	_spawn_spark_burst(contact, direction, 14, 380.0, 820.0, 0.26, COLOR_WHITE, 1.0, 24.0)
-	_spawn_spark_burst(contact, direction, 6, 240.0, 520.0, 0.22, COLOR_CYAN, 1.6, 14.0)
-	play_sfx(&"parry_clang", _vfx_rng.randf_range(0.98, 1.03), 0.5)
-
 
 ## A white-to-colored ring closes on the Special and lands exactly when it attacks.
 func _on_enemy_telegraph_started(enemy: Node, archetype: StringName, duration: float) -> void:
@@ -755,6 +702,7 @@ func _on_active_reload_triggered(result: StringName) -> void:
 			trigger_hitstop(20.0)
 			trigger_screen_flash(Color(0.0, 0.960784, 1.0, 0.14), 0.12)
 			trigger_screen_shake(3.0)
+			trigger_zoom_punch(1.03, 0.14)
 			var player: Node2D = _get_player_node()
 			if player != null:
 				_spawn_ring(player.global_position, 14.0, 74.0, 0.22, COLOR_CYAN, 3.5)
@@ -815,12 +763,6 @@ func _on_player_damaged(_amount: float, _current_hp: float, _max_hp: float, sour
 	trigger_damage_edges(-away_dir, 0.34)
 	trigger_screen_shake(12.0, away_dir)
 	play_sfx(&"player_hit", _vfx_rng.randf_range(0.97, 1.03), 0.5)
-
-
-## The swing itself stays light. Weight comes from trigger_shove_impact when it connects.
-func _on_shove_triggered(_pos: Vector2, direction: Vector2) -> void:
-	trigger_screen_shake(2.0, direction)
-	play_sfx(&"shove", _vfx_rng.randf_range(0.95, 1.06), -3.5)
 
 
 func _on_player_died() -> void:
@@ -937,7 +879,7 @@ func _update_telegraphs(delta: float) -> void:
 		var cancelled: bool = not is_instance_valid(enemy)
 		if not cancelled:
 			var source: EnemyBase = enemy
-			cancelled = source.is_dead or source.stun_timer > 0.0 or source.shoved_timer > 0.0
+			cancelled = source.is_dead or source.stun_timer > 0.0 or source.knocked_timer > 0.0
 		if cancelled or float(telegraph["age"]) >= float(telegraph["life"]):
 			_telegraphs.remove_at(i)
 
@@ -1025,10 +967,9 @@ func _update_camera_fx(real_delta: float) -> void:
 
 func _update_vfx(delta: float) -> void:
 	if _rings.is_empty() and _shards.is_empty() and _telegraphs.is_empty() and _arcs.is_empty() \
-			and _bursts.is_empty() and _skids.is_empty():
+			and _bursts.is_empty():
 		return
 	_age_out(_bursts, delta)
-	_age_out(_skids, delta)
 	_update_telegraphs(delta)
 	for a: int in range(_arcs.size() - 1, -1, -1):
 		_arcs[a]["age"] = float(_arcs[a]["age"]) + delta
@@ -1165,7 +1106,6 @@ func _clear_world_fx() -> void:
 	_telegraphs.clear()
 	_arcs.clear()
 	_bursts.clear()
-	_skids.clear()
 	_debris_points.clear()
 	_debris_colors.clear()
 	_debris_write_idx = 0
@@ -1243,20 +1183,6 @@ func _spawn_burst(pos: Vector2, direction: Vector2, radius: float, color: Color)
 		outline.append(point.rotated(axis.angle()) * radius)
 	_bursts.append({"pos": pos, "points": outline, "color": color, "age": 0.0, "life": BURST_LIFE})
 	_vfx_drawer.queue_redraw()
-
-
-## Solid streak from where an enemy was hit to wherever it has been knocked since.
-func _spawn_skid(enemy: EnemyBase) -> void:
-	if _skids.size() >= MAX_SKIDS:
-		_skids.remove_at(0)
-	_skids.append({
-		"enemy": enemy,
-		"from": enemy.global_position,
-		"to": enemy.global_position,
-		"width": enemy.get_body_radius() * 0.85,
-		"age": 0.0,
-		"life": SKID_LIFE,
-	})
 
 
 ## Breaks the enemy's own shape into pieces that fly along the killing blow and stay on the floor.
@@ -1441,32 +1367,11 @@ func _on_draw_vfx() -> void:
 		tint.a = 0.35 + 0.65 * t
 		_vfx_drawer.draw_arc(at, lerpf(TELEGRAPH_START_RADIUS, TELEGRAPH_END_RADIUS, t), 0.0, TAU, 28, tint, 2.0 + 2.0 * t)
 
-	for skid: Dictionary in _skids:
-		_draw_skid(skid)
 	for s: Dictionary in _shards:
 		_draw_shard(s)
 	for burst: Dictionary in _bursts:
 		_draw_burst(burst)
 	_flush_batch(_vfx_drawer)
-
-
-func _draw_skid(skid: Dictionary) -> void:
-	if is_instance_valid(skid["enemy"]):
-		skid["to"] = (skid["enemy"] as Node2D).global_position
-	var from: Vector2 = skid["from"]
-	var to: Vector2 = skid["to"]
-	if from.distance_squared_to(to) < 16.0:
-		return
-	var t: float = float(skid["age"]) / float(skid["life"])
-	# The tail catches up with the enemy while the streak narrows.
-	var tail: Vector2 = from.lerp(to, t * t)
-	var side: Vector2 = from.direction_to(to).orthogonal() * float(skid["width"])
-	# Lanes drop out one by one instead of thinning into shimmering hairlines.
-	for lane: float in [0.0, -0.7, 0.7]:
-		if t > 0.75 - absf(lane) * 0.5:
-			continue
-		var start: Vector2 = tail.lerp(to, absf(lane) * 0.4) + side * lane
-		_batch_triangle(start, to + side * (lane + 0.26), to + side * (lane - 0.26), COLOR_WHITE)
 
 
 func _draw_shard(s: Dictionary) -> void:

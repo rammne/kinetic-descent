@@ -1,7 +1,7 @@
 class_name Spitter
 extends EnemyBase
-## Keeps its distance, charges a glowing core for 0.6s, then lobs a parryable acid orb (#11).
-## A shove or stun cancels the charge.
+## Keeps its distance, charges a glowing core for 0.6s, then lobs an acid orb (#11).
+## A blast or stun cancels the charge.
 
 enum State { REPOSITION, CHARGE, RECOVER }
 
@@ -38,7 +38,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
-	if stun_timer > 0.0 or shoved_timer > 0.0:
+	if stun_timer > 0.0 or knocked_timer > 0.0:
 		if _state == State.CHARGE:
 			_enter_state(State.RECOVER)
 	else:
