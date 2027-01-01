@@ -56,8 +56,8 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 
 | Input | Mobile Control | Desktop Fallback | Mechanical Role |
 |---|---|---|---|
-| **Move & Face** | Left floating virtual joystick: moves the ship and turns it the same way | `W A S D` moves, mouse turns | 360° movement; deadzone 12%, full speed at 75% radius. The ship keeps its facing when the stick is let go |
-| **Attack** | Large Attack button (bottom-right; anywhere free on the right half works). Hold to fire where the ship faces. It never turns the ship | `LMB` | Firing |
+| **Move** | Left floating virtual joystick. The ship faces where it moves unless Attack is aiming it | `W A S D` | 360° movement; deadzone 12%, full speed at 75% radius |
+| **Aim & Shoot** | Large Attack button (bottom-right; anywhere free on the right half works). Hold to fire where the ship faces, drag to aim anywhere, independent of movement | Mouse cursor + `LMB` | Precision 360° aiming & firing |
 | **Shove-Parry** | Right-thumb button (left of Attack) | `RMB` or `E` | Frontal knockback cone + 150ms Parry window |
 | **Dash** | Secondary right-thumb button (above-left of Attack) | `Space` or `Shift` | Directional burst along move vector with i-frames |
 | **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading), or press Attack in the sweet spot | `R` (start) · `R` or `LMB` (sweet-spot) | Triggers reload / hits Active Reload sweet-spot |
