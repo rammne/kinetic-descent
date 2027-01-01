@@ -5,6 +5,10 @@ extends Node2D
 
 const POSE_DURATION: float = 0.036
 const SEGMENTS: int = 20
+## A full turn stops short of closing, so the crescent keeps its two pointed ends.
+const MAX_HALF_ANGLE: float = 2.95
+## Keeps the swing off the ship, which sits in the middle of it.
+const MIN_INNER: float = 0.4
 const INK: Color = Color(0.02, 0.027, 0.043)
 const WHITE: Color = Color.WHITE
 const CYAN: Color = Color(0.0, 0.960784, 1.0)
@@ -32,7 +36,7 @@ func _ready() -> void:
 func play(direction: Vector2, radius: float, arc_degrees: float, is_parry: bool) -> void:
 	global_rotation = direction.angle()
 	_radius = radius * (1.3 if is_parry else 1.0)
-	_half_angle = deg_to_rad(arc_degrees * 0.5)
+	_half_angle = minf(deg_to_rad(arc_degrees * 0.5), MAX_HALF_ANGLE)
 	_is_parry = is_parry
 	_age = 0.0
 	visible = true
@@ -61,6 +65,7 @@ func _follow() -> void:
 func _draw() -> void:
 	var index: int = mini(int(_age / POSE_DURATION), POSES.size() - 1)
 	var pose: Vector3 = POSES[index]
+	pose.x = maxf(pose.x, MIN_INNER)
 	if index < 3:
 		_crescent(pose.x - 0.07, pose.y + 0.06, _half_angle + 0.07, INK)
 	if _is_parry and index < 3:
@@ -71,7 +76,7 @@ func _draw() -> void:
 		_crescent(pose.x, pose.y, _half_angle, CYAN)
 		_crescent(lerpf(pose.x, pose.y, 0.78), pose.y, _half_angle * 0.96, WHITE)
 	else:
-		var slivers: int = int(pose.z)
+		var slivers: int = int(pose.z * (2.0 if _half_angle > PI * 0.5 else 1.0)) if pose.z > 1.0 else 1
 		var step: float = _half_angle * 2.0 / float(slivers)
 		for i: int in slivers:
 			var center: float = -_half_angle + step * (float(i) + 0.5)
@@ -81,10 +86,11 @@ func _draw() -> void:
 ## Thick in the middle, pointed at both ends.
 func _crescent(inner: float, outer: float, half_angle: float, color: Color, center: float = 0.0) -> void:
 	var points := PackedVector2Array()
-	for i: int in SEGMENTS + 1:
-		points.append(Vector2.from_angle(center + lerpf(-half_angle, half_angle, float(i) / SEGMENTS)) * outer * _radius)
-	for i: int in range(SEGMENTS - 1, 0, -1):
-		var u: float = lerpf(-1.0, 1.0, float(i) / SEGMENTS)
+	var segments: int = maxi(SEGMENTS, int(half_angle * 16.0))
+	for i: int in segments + 1:
+		points.append(Vector2.from_angle(center + lerpf(-half_angle, half_angle, float(i) / segments)) * outer * _radius)
+	for i: int in range(segments - 1, 0, -1):
+		var u: float = lerpf(-1.0, 1.0, float(i) / segments)
 		var r: float = lerpf(outer, inner, pow(1.0 - u * u, 0.7))
 		points.append(Vector2.from_angle(center + u * half_angle) * r * _radius)
 	draw_colored_polygon(points, color)

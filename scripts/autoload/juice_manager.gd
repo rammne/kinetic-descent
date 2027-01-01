@@ -208,6 +208,14 @@ func register_camera(camera: Camera2D) -> void:
 			_camera_base_zoom = _active_camera.zoom
 
 
+## The zoom that punches start from and return to.
+func set_base_zoom(zoom: Vector2) -> void:
+	_camera_base_zoom = zoom
+	var cam: Camera2D = _resolve_camera()
+	if cam != null and not _zoom_active:
+		cam.zoom = zoom
+
+
 ## Gives JuiceManager the scene's glow settings so bloom can follow the Overdrive tier.
 func register_environment(environment: Environment) -> void:
 	_environment = environment
