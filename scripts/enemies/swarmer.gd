@@ -26,14 +26,15 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 
 
-func _compute_move_velocity(_delta: float) -> Vector2:
+func _compute_move_velocity(delta: float) -> Vector2:
 	var player := _get_player()
 	if player == null:
 		return Vector2.ZERO
-	var dir: Vector2 = global_position.direction_to(player.global_position)
-	var dist: float = global_position.distance_to(player.global_position)
-	var factor: float = clampf(dist / FLANK_RANGE, 0.0, 1.0)
-	dir = dir.rotated(deg_to_rad(flank_offset_deg) * factor)
+	var dir: Vector2 = _steer_toward(player.global_position, delta)
+	if _sees_target:
+		var dist: float = global_position.distance_to(player.global_position)
+		var factor: float = clampf(dist / FLANK_RANGE, 0.0, 1.0)
+		dir = dir.rotated(deg_to_rad(flank_offset_deg) * factor)
 	if _visual != null and dir.length_squared() > 0.0001:
 		_visual.rotation = dir.angle()
 	return dir * move_speed
