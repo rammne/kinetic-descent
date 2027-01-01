@@ -12,7 +12,7 @@ static func create_all() -> Array[OverclockResource]:
 		CryoVent.new(),
 		ChainArc.new(),
 		VolatileShells.new(),
-		ShockMark.new(),
+		LiveWire.new(),
 		KineticOverclock.new(),
 		SplitterRounds.new(),
 		Wildfire.new(),
@@ -42,4 +42,16 @@ static func draft(rng: RandomNumberGenerator, owned: Array[Resource], count: int
 		if choices.size() < count and next_level <= OverclockResource.MAX_LEVEL:
 			mod.set_level(next_level)
 			choices.append(mod)
+	_offer_fusion(choices, pool, owned_levels.keys())
 	return choices
+
+
+## When the build has an Overclock waiting for its partner, one card always completes a fusion.
+static func _offer_fusion(choices: Array[Resource], pool: Array[OverclockResource], owned_ids: Array) -> void:
+	for mod: OverclockResource in choices:
+		if not OverclockFusion.get_unlocked_by(mod.id, owned_ids).is_empty():
+			return
+	for mod: OverclockResource in pool:
+		if not OverclockFusion.get_unlocked_by(mod.id, owned_ids).is_empty():
+			choices[choices.size() - 1] = mod
+			return

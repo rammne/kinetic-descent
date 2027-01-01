@@ -23,8 +23,11 @@ func equip(overclock: Resource) -> void:
 	if owned != null:
 		owned.set_level(owned.level + 1)
 	else:
+		var owned_ids: Array = _get_active().map(func(other: OverclockResource) -> StringName: return other.id)
 		RunState.active_overclocks.append(mod)
 		mod.on_equipped(_player)
+		for fusion: Dictionary in OverclockFusion.get_unlocked_by(mod.id, owned_ids):
+			EventBus.overclock_fused.emit(fusion, _player.global_position)
 	refresh_modifiers()
 
 

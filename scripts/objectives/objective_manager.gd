@@ -78,7 +78,7 @@ func _finish_objective(type: StringName) -> void:
 	var choices: Array[Resource] = OverclockDB.draft(
 		RunState.make_stream_rng(OverclockDB.DRAFT_RNG_SALT), RunState.active_overclocks
 	)
-	# After six floors every mod is owned, so there is nothing left to draft.
+	# Once every mod is at its top level there is nothing left to draft.
 	if not choices.is_empty():
 		EventBus.overclock_draft_requested.emit(choices)
 

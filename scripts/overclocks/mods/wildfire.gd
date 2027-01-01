@@ -17,7 +17,7 @@ func _init() -> void:
 
 func on_hit(_player: Node, enemy: Node, shot: Node) -> void:
 	if (shot as Projectile).is_overcharged:
-		_ignite(enemy as EnemyBase)
+		ignite(enemy as EnemyBase)
 
 
 func on_kill(player: Node, enemy: Node, position: Vector2, _overdrive_mult: float) -> void:
@@ -26,11 +26,11 @@ func on_kill(player: Node, enemy: Node, position: Vector2, _overdrive_mult: floa
 		return
 	var spread: int = int(scaled(2, 3, 4))
 	for target: EnemyBase in CombatUtils.get_nearest_enemies(player.get_tree(), position, JUMP_RANGE, spread, _get_burning(player)):
-		_ignite(target)
+		ignite(target)
 		JuiceManager.trigger_fire_jump(position, target.global_position)
 
 
-func _ignite(enemy: EnemyBase) -> void:
+func ignite(enemy: EnemyBase) -> void:
 	enemy.apply_burn(BURN_DURATION, scaled(12.0, 18.0, 26.0))
 
 
