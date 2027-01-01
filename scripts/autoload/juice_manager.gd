@@ -855,7 +855,7 @@ func _update_overdrive_escalation(real_delta: float) -> void:
 	_edge_rect.visible = _overdrive_tier >= 5
 	if _edge_rect.visible:
 		_edge_phase += real_delta * EDGE_PULSE_RATE
-		_edge_rect.modulate.a = 0.11 + 0.05 * sin(_edge_phase)
+		_edge_rect.modulate.a = 0.06 + 0.03 * sin(_edge_phase)
 
 
 func _apply_glow() -> void:

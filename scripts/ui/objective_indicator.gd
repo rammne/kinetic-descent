@@ -4,6 +4,8 @@ extends CanvasLayer
 ## a hovering chevron when it is visible (#19).
 
 const EDGE_MARGIN: float = 64.0
+## Extra room at the top so the arrow never covers the Overdrive readout.
+const TOP_MARGIN: float = 150.0
 const COLOR_OBJECTIVE: Color = Color(1.0, 0.82, 0.25)
 const COLOR_PORTAL: Color = Color(0.0, 0.960784, 1.0)
 const TITLES: Dictionary = {
@@ -81,7 +83,7 @@ func _on_overlay_draw() -> void:
 	if target == null:
 		return
 	var screen: Vector2 = get_viewport().get_canvas_transform() * target.global_position
-	var safe := Rect2(Vector2.ZERO, _overlay.size).grow(-EDGE_MARGIN)
+	var safe := Rect2(Vector2.ZERO, _overlay.size).grow_individual(-EDGE_MARGIN, -TOP_MARGIN, -EDGE_MARGIN, -EDGE_MARGIN)
 	var bob: float = 4.0 * sin(_pulse)
 	if safe.has_point(screen):
 		_draw_arrow(screen + Vector2(0.0, -58.0 + bob), Vector2.DOWN, 11.0)
