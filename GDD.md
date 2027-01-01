@@ -60,7 +60,7 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 | **Aim & Shoot** | Right virtual joystick (auto-fires past 40% drag; tap-aim optional) | Mouse cursor + `LMB` | Precision 360° aiming & firing |
 | **Shove-Parry** | Large primary right-thumb button (bottom-right) | `RMB` or `E` | Frontal knockback cone + 150ms Parry window |
 | **Dash** | Secondary right-thumb button (above-left of Shove) | `Space` or `Shift` | Directional burst along move vector with i-frames |
-| **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading) | `R` (start) · `R` or `LMB` (sweet-spot) | Triggers reload / hits Active Reload sweet-spot |
+| **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading), or tap with the aiming thumb in the sweet spot | `R` (start) · `R` or `LMB` (sweet-spot) | Triggers reload / hits Active Reload sweet-spot |
 
 ### Mobile Input Forgiveness (Skill-Friendly, Never Frustrating)
 - **Input Buffering (100ms)**: Pressing Dash or Shove-Parry slightly before cooldown finishes executes immediately on frame 0.
@@ -89,7 +89,9 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 
 ### 4.3 Active Reload
 - Triggered automatically on empty mag or manually via Reload button.
-- **Reticle**: Ammo and reload timing sit on the cursor (around the ship on touch). One tick per round; the last 25% turn orange, then crimson, with a number. The last 5 shots play a rising tick. A marker sweeps a wide bar over `1.1s`, and the sweet spot swells white while a press will land.
+- **One place to look**: A magazine bar sits just under the ship on every device and turns into the reload bar when the gun runs dry. One pip per round; the last 25% stand taller and turn orange, then crimson, with a number. A marker sweeps the reload bar over `1.1s`, and the sweet spot swells white while a press will land. It is drawn `1.3x` larger on touch. The mouse crosshair only repeats the ammo color.
+- **Timing cue**: A tick (and a short vibration on touch, with a menu toggle) plays `0.1s` before the sweet spot, so a reaction to it lands inside.
+- **Aim-thumb tap**: On touch, putting the aiming thumb down during a reload counts as the sweet-spot press. A mistimed tap spends the chance but never jams, because the same tap also grabs the aim stick. The Reload button still jams.
 - **Attack button**: A fresh attack click during a reload counts as the sweet-spot press.
 - **Forgiveness**: Presses in the first `0.3s` of a reload are ignored, so pressing Reload just as the mag runs dry never jams. Presses up to `0.04s` outside the sweet spot still hit, and a press within `0.15s` after a reload does not start another.
 - **Sweet-Spot Window (`0.42s – 0.62s`)**:
@@ -222,7 +224,7 @@ Because the game uses **minimalist geometric shapes**, *game feel* is a first-cl
 | **Shove (contact)** | `43–75ms`, by enemies hit | In-world: squashed bodies and contact stars held through the hitstop | `6–12px` directional kick | Skid streaks behind each enemy, zoom punch up to `1.05` | Body slam layered on the air blast |
 | **Swarmer Kill** | `0ms` | No | `2px` | The body breaks apart along the killing shot, and the pieces stay on the floor | Pitch-escalating chime (scales with combo) |
 | **Active Reload Hit** | `20ms` | Subtle cyan flash | `3px` | Radial cyan ring burst | Sharp metallic *clack-zing!* |
-| **Last 5 Rounds** | — | — | — | Reticle ticks stick out, orange then crimson, with a count | Tick rising in pitch, low clunk when dry |
+| **Last 5 Rounds** | — | — | — | Ammo pips under the ship stand taller, orange then crimson, with a count | Tick rising in pitch, low clunk when dry |
 | **Perfect Parry** | **`60ms`** | **Two held B&W poses (`33ms` each) with speed lines** | **`10px` directional kick** | Shockwave ring + sparks + brief radial zoom punch (`1.0 → 1.06`) | Heavy resonant metallic *CLANG* + sub-bass drop |
 | **Elite / Special Kill** | `40ms` | One held pose in the Special's color | `7px` | Geometric shatter + lingering floor scar | Deep synth crunch + Overdrive swell |
 | **Player Hit** | `50ms` | Red teeth on the screen edge facing the attacker | `12px` | Armor-segment shatter particles | Low-pass muffle (0.4s) + glass/shield crack |
