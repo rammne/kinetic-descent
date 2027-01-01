@@ -143,6 +143,15 @@ func _setup_visuals() -> void:
 
 func _on_run_started(run_seed: int, _is_daily: bool) -> void:
 	_reseed_rng(run_seed)
+	_current_ammo = mag_size
+	_reload_state = ReloadState.READY
+	_reload_elapsed = 0.0
+	_jam_timer = 0.0
+	_active_reload_attempted = false
+	_overcharge_timer = 0.0
+	_fire_cooldown = 0.0
+	EventBus.reload_progress_changed.emit(0.0, false, _get_sweet_spot_start_norm(), _get_sweet_spot_end_norm())
+	EventBus.ammo_changed.emit(_current_ammo, mag_size, false)
 
 
 func _reseed_rng(run_seed: int) -> void:

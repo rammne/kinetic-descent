@@ -124,6 +124,8 @@ func _ready() -> void:
 
 	if not EventBus.overdrive_changed.is_connected(_on_overdrive_changed):
 		EventBus.overdrive_changed.connect(_on_overdrive_changed)
+	if not EventBus.run_started.is_connected(_on_run_started):
+		EventBus.run_started.connect(_on_run_started)
 
 	if overdrive_system != null:
 		overdrive_multiplier = overdrive_system.get_multiplier()
@@ -613,6 +615,22 @@ func set_overdrive(new_multiplier: float) -> void:
 	RunState.overdrive_multiplier = clamped
 	var tier: int = clampi(int(floor(clamped)), 1, 5)
 	EventBus.overdrive_changed.emit(overdrive_multiplier, tier)
+
+
+## Instant restart: the same Player instance is reused for the next run.
+func _on_run_started(_run_seed: int, _is_daily: bool) -> void:
+	if _is_dashing:
+		_end_dash()
+	current_hp = max_hp
+	is_dead = false
+	velocity = Vector2.ZERO
+	_dash_cooldown_timer = 0.0
+	_shove_cooldown_timer = 0.0
+	_dash_buffer_timer = 0.0
+	_shove_buffer_timer = 0.0
+	_parry_window_timer = 0.0
+	_iframe_timer = 0.0
+	_invulnerable = false
 
 
 func _on_overdrive_changed(multiplier: float, _tier: int) -> void:
