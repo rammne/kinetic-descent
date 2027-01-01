@@ -344,6 +344,25 @@ func _roll_int(from: int, to: int) -> int:
 	return _rng.randi_range(from, to) if _rng != null else from
 
 
+func get_debug_info() -> Dictionary:
+	var behavior: String = "roaming"
+	for flag: String in ["holding_chokepoint", "is_camping", "is_kiting_fast"]:
+		if _last_snapshot.get(flag, false):
+			behavior = flag
+			break
+	return {
+		"state": STATE_NAMES[current_state],
+		"state_time": _state_timer,
+		"stress": stress_score,
+		"budget": threat_budget,
+		"budget_remaining": _budget_remaining,
+		"alive": _count_alive(),
+		"specials": _count_specials(),
+		"special_cap": special_spawn_cap,
+		"behavior": behavior,
+	}
+
+
 # ==============================================================================
 # EventBus
 # ==============================================================================
