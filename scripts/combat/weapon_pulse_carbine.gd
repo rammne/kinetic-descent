@@ -1,7 +1,7 @@
 class_name WeaponPulseCarbine
 extends Node2D
 ## Pulse Carbine with Active Reload state machine, Overcharged rounds,
-## diegetic overhead arc, and lightweight muzzle flash (Issue #06).
+## and lightweight muzzle flash (Issue #06). The Reticle draws ammo and reload timing.
 
 signal fired
 
@@ -12,21 +12,15 @@ enum ReloadState {
 }
 
 const WEAPON_RNG_SALT: int = 0x5EED42
-## Attack clicks this early in a reload are leftovers from tap-firing, not an attempt.
-const ATTACK_RELOAD_GRACE: float = 0.25
-const ARC_OFFSET: Vector2 = Vector2(0.0, -30.0)
-const ARC_RADIUS: float = 24.0
-const ARC_START_ANGLE: float = -PI * 0.85
-const ARC_END_ANGLE: float = -PI * 0.15
-const ARC_SEGMENTS: int = 24
-const ARC_HIT_FLASH_DURATION: float = 0.28
+## Presses this early in a reload are leftovers, not attempts: a last tap of the trigger, or
+## Reload pressed just as the magazine ran dry and the gun had already started by itself.
+const EARLY_PRESS_GRACE: float = 0.3
+## The same mistake at the other end: a late press must not throw away a fresh magazine.
+const LATE_PRESS_GRACE: float = 0.15
+## Hidden slack on both sides of the sweet spot, covering input and display delay.
+const SWEET_SPOT_FORGIVENESS: float = 0.04
 const MUZZLE_FLASH_DURATION: float = 0.045
 
-const ARC_TRACK_COLOR: Color = Color(0.14, 0.20, 0.30, 0.80)
-const ARC_SWEET_SPOT_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.90)
-const ARC_PROGRESS_COLOR: Color = Color(1.0, 1.0, 1.0, 0.96)
-const ARC_JAM_COLOR: Color = Color(1.0, 0.28, 0.16, 0.95)
-const ARC_HIT_COLOR: Color = Color(0.0, 0.960784, 1.0, 1.0)
 const MUZZLE_FLASH_NORMAL_COLOR: Color = Color(0.86, 0.98, 1.0, 0.90)
 const MUZZLE_FLASH_OVERCHARGED_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.98)
 
@@ -58,6 +52,7 @@ var _jam_timer: float = 0.0
 var _active_reload_attempted: bool = false
 var _overcharge_timer: float = 0.0
 var _fire_cooldown: float = 0.0
+var _reload_lockout: float = 0.0
 var _muzzle_flash_timer: float = 0.0
 
 var _firing: bool = false
@@ -65,52 +60,7 @@ var _aim_direction: Vector2 = Vector2.RIGHT
 var _muzzle: Node2D = null
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
-var _reload_arc: ActiveReloadArc = null
 var _muzzle_flash: Polygon2D = null
-
-
-class ActiveReloadArc extends Node2D:
-	var active: bool = false
-	var jammed: bool = false
-	var progress: float = 0.0
-	var ss_start_norm: float = 0.38
-	var ss_end_norm: float = 0.56
-	var flash_timer: float = 0.0
-	var flash_duration: float = 0.28
-	var flash_color: Color = Color(0.0, 0.960784, 1.0, 1.0)
-
-	func trigger_flash(color: Color, duration: float) -> void:
-		flash_color = color
-		flash_duration = maxf(duration, 0.001)
-		flash_timer = flash_duration
-		queue_redraw()
-
-	func _draw() -> void:
-		var has_flash: bool = flash_timer > 0.0
-		if not active and not has_flash:
-			return
-
-		if active:
-			draw_arc(Vector2.ZERO, ARC_RADIUS, ARC_START_ANGLE, ARC_END_ANGLE, ARC_SEGMENTS, ARC_TRACK_COLOR, 4.0, true)
-
-			var ss_a0: float = lerpf(ARC_START_ANGLE, ARC_END_ANGLE, clampf(ss_start_norm, 0.0, 1.0))
-			var ss_a1: float = lerpf(ARC_START_ANGLE, ARC_END_ANGLE, clampf(ss_end_norm, 0.0, 1.0))
-			# The window swells and turns white while a press would land.
-			var is_live: bool = not jammed and progress >= ss_start_norm and progress <= ss_end_norm
-			draw_arc(Vector2.ZERO, ARC_RADIUS, ss_a0, ss_a1, maxi(int(ARC_SEGMENTS * 0.5), 6), Color.WHITE if is_live else ARC_SWEET_SPOT_COLOR, 11.0 if is_live else 6.0, true)
-
-			var clamped_prog: float = clampf(progress, 0.0, 1.0)
-			var prog_angle: float = lerpf(ARC_START_ANGLE, ARC_END_ANGLE, clamped_prog)
-			var sweep_color: Color = ARC_JAM_COLOR if jammed else ARC_PROGRESS_COLOR
-			if clamped_prog > 0.001:
-				draw_arc(Vector2.ZERO, ARC_RADIUS, ARC_START_ANGLE, prog_angle, maxi(int(ARC_SEGMENTS * clamped_prog), 4), sweep_color, 3.0, true)
-			var cursor_pos: Vector2 = Vector2.from_angle(prog_angle) * ARC_RADIUS
-			draw_circle(cursor_pos, 3.2, sweep_color)
-
-		if has_flash:
-			var alpha: float = clampf(flash_timer / maxf(flash_duration, 0.001), 0.0, 1.0)
-			var c: Color = Color(flash_color.r, flash_color.g, flash_color.b, flash_color.a * alpha)
-			draw_arc(Vector2.ZERO, ARC_RADIUS + (1.0 - alpha) * 4.0, ARC_START_ANGLE, ARC_END_ANGLE, ARC_SEGMENTS, c, 3.5, true)
 
 
 func _ready() -> void:
@@ -120,17 +70,10 @@ func _ready() -> void:
 		EventBus.run_started.connect(_on_run_started)
 
 	_setup_visuals()
-	_sync_arc_transform()
 	EventBus.ammo_changed.emit(_current_ammo, mag_size, false)
 
 
 func _setup_visuals() -> void:
-	_reload_arc = ActiveReloadArc.new()
-	_reload_arc.name = "ActiveReloadArc"
-	_reload_arc.z_index = 20
-	_reload_arc.top_level = true
-	add_child(_reload_arc)
-
 	_muzzle_flash = Polygon2D.new()
 	_muzzle_flash.name = "MuzzleFlash"
 	_muzzle_flash.visible = false
@@ -158,6 +101,7 @@ func _on_run_started(run_seed: int, _is_daily: bool) -> void:
 	_active_reload_attempted = false
 	_overcharge_timer = 0.0
 	_fire_cooldown = 0.0
+	_reload_lockout = 0.0
 	EventBus.reload_progress_changed.emit(0.0, false, _get_sweet_spot_start_norm(), _get_sweet_spot_end_norm())
 	EventBus.ammo_changed.emit(_current_ammo, mag_size, false)
 
@@ -169,6 +113,8 @@ func _reseed_rng(run_seed: int) -> void:
 func _physics_process(delta: float) -> void:
 	if _fire_cooldown > 0.0:
 		_fire_cooldown = maxf(_fire_cooldown - delta, 0.0)
+
+	_reload_lockout = maxf(_reload_lockout - delta, 0.0)
 
 	if _overcharge_timer > 0.0:
 		_overcharge_timer = maxf(_overcharge_timer - delta, 0.0)
@@ -220,6 +166,7 @@ func _complete_normal_reload() -> void:
 	_reload_elapsed = 0.0
 	_jam_timer = 0.0
 	_active_reload_attempted = false
+	_reload_lockout = LATE_PRESS_GRACE
 	EventBus.active_reload_triggered.emit(&"normal")
 	EventBus.reload_progress_changed.emit(1.0, false, _get_sweet_spot_start_norm(), _get_sweet_spot_end_norm())
 	EventBus.ammo_changed.emit(_current_ammo, mag_size, is_overcharged())
@@ -234,37 +181,10 @@ func _start_reload() -> void:
 
 
 func _update_visuals(delta: float) -> void:
-	_sync_arc_transform()
-	if _reload_arc != null:
-		var was_active: bool = _reload_arc.active
-		_reload_arc.active = _reload_state != ReloadState.READY
-		_reload_arc.jammed = _reload_state == ReloadState.JAMMED
-		_reload_arc.progress = get_reload_progress()
-		_reload_arc.ss_start_norm = _get_sweet_spot_start_norm()
-		_reload_arc.ss_end_norm = _get_sweet_spot_end_norm()
-		if _reload_arc.flash_timer > 0.0:
-			_reload_arc.flash_timer = maxf(_reload_arc.flash_timer - delta, 0.0)
-			_reload_arc.queue_redraw()
-		elif _reload_arc.active or was_active:
-			_reload_arc.queue_redraw()
-
 	if _muzzle_flash != null and _muzzle_flash.visible:
 		_muzzle_flash_timer = maxf(_muzzle_flash_timer - delta, 0.0)
 		if _muzzle_flash_timer <= 0.0:
 			_muzzle_flash.visible = false
-
-
-func _sync_arc_transform() -> void:
-	if _reload_arc == null:
-		return
-	_reload_arc.global_position = global_position + ARC_OFFSET
-	_reload_arc.global_rotation = 0.0
-
-
-func _trigger_arc_flash(color: Color, duration: float) -> void:
-	if _reload_arc == null:
-		return
-	_reload_arc.trigger_flash(color, duration)
 
 
 func _trigger_muzzle_flash(spawn_pos: Vector2, shot_dir: Vector2) -> void:
@@ -374,14 +294,17 @@ func try_fire() -> bool:
 
 ## The attack button doubles as the Active Reload button while a reload is running.
 func request_attack_reload() -> void:
-	if _reload_state == ReloadState.RELOADING and _reload_elapsed >= ATTACK_RELOAD_GRACE:
+	if _reload_state == ReloadState.RELOADING:
 		request_reload()
 
 
 func request_reload() -> void:
 	if _reload_state == ReloadState.READY:
-		if _current_ammo < mag_size:
+		if _current_ammo < mag_size and _reload_lockout <= 0.0:
 			_start_reload()
+		return
+
+	if _reload_elapsed < EARLY_PRESS_GRACE:
 		return
 
 	if _reload_state == ReloadState.RELOADING and not _active_reload_attempted:
@@ -389,20 +312,19 @@ func request_reload() -> void:
 		var ss_start_norm: float = _get_sweet_spot_start_norm()
 		var ss_end_norm: float = _get_sweet_spot_end_norm()
 		var sweet_spot: Vector2 = get_effective_sweet_spot()
-		if _reload_elapsed >= sweet_spot.x and _reload_elapsed <= sweet_spot.y:
+		if _reload_elapsed >= sweet_spot.x - SWEET_SPOT_FORGIVENESS and _reload_elapsed <= sweet_spot.y + SWEET_SPOT_FORGIVENESS:
 			_current_ammo = mag_size
 			_reload_state = ReloadState.READY
 			_reload_elapsed = 0.0
 			_jam_timer = 0.0
+			_reload_lockout = LATE_PRESS_GRACE
 			_overcharge_timer = overcharge_duration
-			_trigger_arc_flash(ARC_HIT_COLOR, ARC_HIT_FLASH_DURATION)
 			EventBus.active_reload_triggered.emit(&"hit")
 			EventBus.reload_progress_changed.emit(1.0, false, ss_start_norm, ss_end_norm)
 			EventBus.ammo_changed.emit(_current_ammo, mag_size, true)
 		else:
 			_reload_state = ReloadState.JAMMED
 			_jam_timer = jam_duration
-			_trigger_arc_flash(ARC_JAM_COLOR, jam_duration)
 			EventBus.active_reload_triggered.emit(&"miss")
 			EventBus.reload_progress_changed.emit(get_reload_progress(), true, ss_start_norm, ss_end_norm)
 
@@ -472,6 +394,19 @@ func set_overclock_modifiers(new_fire_rate_mult: float, new_bonus_pierce: int, n
 
 func get_reload_progress() -> float:
 	return clampf(_reload_elapsed / maxf(reload_duration, 0.001), 0.0, 1.0)
+
+
+## Sweet-spot (start, end) as a share of the reload duration.
+func get_sweet_spot_norm() -> Vector2:
+	return Vector2(_get_sweet_spot_start_norm(), _get_sweet_spot_end_norm())
+
+
+## Progress between physics ticks, so the timing marker glides on high refresh rate screens.
+func get_smooth_reload_progress() -> float:
+	if _reload_state != ReloadState.RELOADING:
+		return get_reload_progress()
+	var ahead: float = Engine.get_physics_interpolation_fraction() / float(Engine.physics_ticks_per_second)
+	return clampf((_reload_elapsed + ahead) / maxf(reload_duration, 0.001), 0.0, 1.0)
 
 
 func get_reload_state() -> int:
