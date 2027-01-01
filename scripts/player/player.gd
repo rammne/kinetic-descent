@@ -25,8 +25,6 @@ const DASH_AFTERIMAGE_INTERVAL: float = 0.04
 const DASH_AFTERIMAGE_LIFETIME: float = 0.18
 const DASH_AFTERIMAGE_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.55)
 
-## Threats this close to the aim line (cosine) count as aimed at.
-const SHOVE_AIMED_DOT: float = 0.57
 const SHOVE_DISTANCE: float = 140.0
 const SHOVE_STAGGER_DAMAGE: float = 5.0
 const PARRY_PROJECTILE_SPEED_MULT: float = 1.8
@@ -54,7 +52,7 @@ const RECOIL_RECOVERY: float = 14.0
 @export var shove_cooldown: float = 0.85
 @export var parry_refund_cooldown: float = 0.25
 @export var parry_window: float = 0.15
-@export var shove_arc_degrees: float = 360.0
+@export var shove_arc_degrees: float = 110.0
 @export var shove_radius: float = 85.0
 
 @export_group("Input Forgiveness")
@@ -89,7 +87,6 @@ var _dash_hit_ids: Dictionary = {}
 var _shove_cooldown_timer: float = 0.0
 var _parry_window_timer: float = 0.0
 var _active_shove_direction: Vector2 = Vector2.RIGHT
-var _shove_aim: Vector2 = Vector2.RIGHT
 var _parry_landed_this_shove: bool = false
 var _shove_hit_ids: Dictionary = {}
 
@@ -419,8 +416,7 @@ func perform_shove_parry(direction: Vector2) -> void:
 	else:
 		resolved_dir = resolved_dir.normalized()
 
-	_active_shove_direction = _pick_shove_direction(resolved_dir)
-	_shove_aim = resolved_dir
+	_active_shove_direction = resolved_dir
 	_shove_cooldown_timer = shove_cooldown
 	_parry_window_timer = parry_window
 	_parry_landed_this_shove = false
@@ -429,24 +425,6 @@ func perform_shove_parry(direction: Vector2) -> void:
 	EventBus.shove_triggered.emit(global_position, _active_shove_direction)
 	_play_shove_visuals(false)
 	_evaluate_shove_parry_cone(true)
-
-
-## The shove reaches all around the ship. This only decides which way the swing leans: along
-## the aim when something is there, otherwise toward the nearest threat.
-func _pick_shove_direction(aim: Vector2) -> Vector2:
-	var nearest: Vector2 = Vector2.ZERO
-	for enemy: EnemyBase in CombatUtils.get_enemies_in_radius(get_tree(), global_position, shove_radius):
-		var offset: Vector2 = enemy.global_position - global_position
-		if offset.normalized().dot(aim) >= SHOVE_AIMED_DOT:
-			return aim
-		if nearest == Vector2.ZERO or offset.length_squared() < nearest.length_squared():
-			nearest = offset
-	return aim if nearest == Vector2.ZERO else nearest.normalized()
-
-
-## Parried things fly where the player aims, or straight back if they came from elsewhere.
-func _get_parry_direction(push_dir: Vector2) -> Vector2:
-	return _shove_aim if push_dir.dot(_shove_aim) >= SHOVE_AIMED_DOT else push_dir
 
 
 func _evaluate_shove_parry_cone(allow_normal_shove: bool) -> void:
@@ -488,7 +466,7 @@ func _evaluate_shove_parry_cone(allow_normal_shove: bool) -> void:
 		var push_dir: Vector2 = _active_shove_direction
 		if to_target.length_squared() > 0.0001:
 			push_dir = to_target.normalized()
-			if shove_arc_degrees < 360.0 and _active_shove_direction.dot(push_dir) < cos_half_angle:
+			if _active_shove_direction.dot(push_dir) < cos_half_angle:
 				continue
 
 		candidates.append({
@@ -511,26 +489,25 @@ func _evaluate_shove_parry_cone(allow_normal_shove: bool) -> void:
 			if _shove_hit_ids.has(target_id):
 				continue
 
-			var parry_dir: Vector2 = _get_parry_direction(candidate["push_dir"] as Vector2)
 			if target.has_method("is_parryable") and target.is_parryable():
 				_shove_hit_ids[target_id] = true
 				if target.has_method("on_parried"):
-					target.on_parried(parry_dir)
+					target.on_parried(_active_shove_direction)
 				if not _parry_landed_this_shove:
 					_parry_landed_this_shove = true
-					notify_parry_landed(target, parry_dir)
+					notify_parry_landed(target, _active_shove_direction)
 				continue
 
 			if target is Projectile and target.is_parryable and target.faction == Projectile.OwnerFaction.ENEMY:
 				_shove_hit_ids[target_id] = true
 				target.reflect(
-					parry_dir,
+					_active_shove_direction,
 					PARRY_PROJECTILE_SPEED_MULT,
 					PARRY_PROJECTILE_DAMAGE_MULT
 				)
 				if not _parry_landed_this_shove:
 					_parry_landed_this_shove = true
-					notify_parry_landed(target, parry_dir)
+					notify_parry_landed(target, _active_shove_direction)
 
 	# Pass 2: Normal shove on trigger frame for remaining non-parryable targets.
 	if not allow_normal_shove:
@@ -605,8 +582,7 @@ func _on_weapon_fired() -> void:
 func _pose_body() -> void:
 	var t: float = 1.0 - _lunge_timer / BODY_POSE_DURATION
 	var lunge: float = _lunge_strength * cos(t * PI * 1.5) * (1.0 - t)
-	var offset: Vector2 = Vector2(SHOVE_LUNGE_PIXELS * lunge, 0.0).rotated(_active_shove_direction.angle() - rotation)
-	offset.x -= RECOIL_PIXELS * _recoil
+	var offset := Vector2(SHOVE_LUNGE_PIXELS * lunge - RECOIL_PIXELS * _recoil, 0.0)
 	var stretch := Vector2(1.0 + 0.4 * lunge - 0.12 * _recoil, 1.0 - 0.25 * lunge + 0.1 * _recoil)
 	for part: Polygon2D in [_body_polygon, _accent_polygon]:
 		if part != null:
