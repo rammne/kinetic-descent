@@ -1178,31 +1178,6 @@ def synth_armor_deflect(seed: int, var_idx: int) -> Tuple[List[float], List[floa
     return master_stereo(L, R, target_peak_dbfs=-6.0, tail_fade_ms=20.0)
 
 
-def synth_cryo_nova(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Glassy frost burst: falling shimmer partials over an icy air blast."""
-    rng = random.Random(seed)
-    n = int(0.55 * SR)
-    L, R = new_stereo(n)
-    for _ in range(9):
-        freq = rng.uniform(1800.0, 6200.0)
-        delay = int(rng.uniform(0.0, 0.10) * SR)
-        buf = [0.0] * n
-        for i in range(delay, n):
-            s = (i - delay) / SR
-            buf[i] = math.sin(TWO_PI * freq * (1.0 - 0.25 * s) * s) * math.exp(-s * rng_decay(freq))
-        mix_mono(L, R, buf, gain=0.16, pan=rng.uniform(-0.7, 0.7))
-    air = pink_noise(n, rng)
-    for i in range(n):
-        air[i] *= math.exp(-(i / SR) * 9.0)
-    mix_mono(L, R, air, gain=0.7, pan=0.0)
-    return master_stereo(L, R, target_peak_dbfs=-4.0, tail_fade_ms=60.0)
-
-
-def rng_decay(freq: float) -> float:
-    """Higher partials die faster, like real glass."""
-    return 5.0 + freq / 900.0
-
-
 def synth_chain_arc(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
     """Dry electric snap with a jittering buzz tail."""
     rng = random.Random(seed)
@@ -1221,170 +1196,273 @@ def synth_chain_arc(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
     return master_stereo(L, R, target_peak_dbfs=-7.0, tail_fade_ms=25.0)
 
 
-def synth_split_shot(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Two quick metallic pings flying apart left and right."""
-    rng = random.Random(seed)
-    n = int(0.2 * SR)
-    L, R = new_stereo(n)
-    for start, pan, base in ((0.0, -0.6, 2100.0), (0.028, 0.6, 2800.0)):
-        buf = [0.0] * n
-        phase = 0.0
-        first = int(start * SR)
-        for i in range(first, n):
-            t = (i - first) / SR
-            phase += TWO_PI * base * (1.0 + 0.9 * math.exp(-t * 60.0)) / SR
-            buf[i] = (math.sin(phase) + 0.5 * math.sin(phase * 2.76)) * math.exp(-t * 30.0)
-            buf[i] += rng.uniform(-1.0, 1.0) * math.exp(-t * 260.0)
-        mix_mono(L, R, buf, gain=0.5, pan=pan)
-    return master_stereo(L, R, target_peak_dbfs=-7.0, tail_fade_ms=25.0)
+def punch(n: int, rng: random.Random, high: float, low: float, sweep: float, decay: float, drive: float = 2.6, first: int = 0) -> List[float]:
+    """Saturated pitch-drop hit. The drive adds overtones, so it still lands on phone speakers
+    that cannot play the low note itself."""
+    buf = [0.0] * n
+    phase = 0.0
+    for i in range(max(first, 0), n):
+        t = (i - first) / SR
+        phase += TWO_PI * (low + (high - low) * math.exp(-t * sweep)) / SR
+        buf[i] = math.tanh(drive * math.sin(phase)) * math.exp(-t * decay)
+        buf[i] += rng.uniform(-0.9, 0.9) * math.exp(-t * 170.0)
+    return buf
 
 
-def synth_fire_jump(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Short flare: a noise whoosh that opens up, with dry crackles on top."""
-    rng = random.Random(seed)
-    n = int(0.3 * SR)
-    L, R = new_stereo(n)
+def bell(n: int, freq: float, decay: float, first: int = 0, index: float = 1.6, ratio: float = 2.76) -> List[float]:
+    """Struck FM tone whose brightness fades before the note does."""
+    buf = [0.0] * n
+    for i in range(max(first, 0), n):
+        t = (i - first) / SR
+        mod = index * math.exp(-t * decay * 2.2) * math.sin(TWO_PI * freq * ratio * t)
+        buf[i] = math.sin(TWO_PI * freq * t + mod) * math.exp(-t * decay)
+    return buf
+
+
+def crackle(n: int, rng: random.Random, rate: float, decay: float, first: int = 0) -> List[float]:
+    """Dry random snaps that thin out over time."""
+    buf = [0.0] * n
+    level = 0.0
+    for i in range(max(first, 0), n):
+        t = (i - first) / SR
+        if rng.random() < rate * math.exp(-t * decay):
+            level = rng.uniform(0.5, 1.0)
+        level *= 0.975
+        buf[i] = rng.uniform(-1.0, 1.0) * level
+    return buf
+
+
+def whoosh(n: int, rng: random.Random, length: float, peak: float, low_cut: float, high_cut: float) -> List[float]:
+    """Noise whose filter opens toward `peak` (0 to 1 of the length) and closes again."""
     buf = [0.0] * n
     low = 0.0
-    crackle = 0.0
-    for i in range(n):
-        t = i / n
-        cutoff = 0.04 + 0.3 * math.sin(math.pi * min(t * 1.6, 1.0))
-        low += cutoff * (rng.uniform(-1.0, 1.0) - low)
-        if rng.random() < 0.0022:
-            crackle = rng.uniform(0.5, 1.0)
-        crackle *= 0.982
-        env = min(t * 14.0, 1.0) * (1.0 - t) ** 2
-        buf[i] = (low * 1.9 + rng.uniform(-1.0, 1.0) * crackle * 0.7) * env
-    mix_mono(L, R, buf, gain=0.9, pan=rng.uniform(-0.25, 0.25))
-    return master_stereo(L, R, target_peak_dbfs=-7.0, tail_fade_ms=40.0)
+    lower = 0.0
+    count = min(int(length * SR), n)
+    for i in range(count):
+        t = i / count
+        swell = (t / peak) ** 1.6 if t < peak else ((1.0 - t) / (1.0 - peak)) ** 1.8
+        cut = low_cut + (high_cut - low_cut) * swell
+        low += cut * (rng.uniform(-1.0, 1.0) - low)
+        lower += 0.02 * (low - lower)
+        buf[i] = (low - lower) * swell * 2.4
+    return buf
 
 
-def synth_thunderclap(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Instant electric crack, a sub drop under it, then a rolling tail."""
+def finish(L: List[float], R: List[float], peak: float, tail: float, room: float = 0.2, drive: float = 1.5) -> Tuple[List[float], List[float]]:
+    L, R = apply_arena_room(L, R, mix=room)
+    return master_stereo(L, R, target_peak_dbfs=peak, tail_fade_ms=tail, limiter_drive=drive)
+
+
+def synth_cryo_nova(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """A deep slam, a blast of cold air, then a whole sheet of ice ringing as it locks."""
     rng = random.Random(seed)
     n = int(0.95 * SR)
     L, R = new_stereo(n)
-    crack = [0.0] * n
-    sub = [0.0] * n
-    roll = [0.0] * n
-    phase = 0.0
-    low = 0.0
-    for i in range(n):
-        t = i / SR
-        crack[i] = rng.uniform(-1.0, 1.0) * (math.exp(-t * 55.0) + 0.6 * math.exp(-max(t - 0.045, 0.0) * 70.0) * (t > 0.045))
-        phase += TWO_PI * (38.0 + 120.0 * math.exp(-t * 16.0)) / SR
-        sub[i] = math.sin(phase) * math.exp(-t * 6.0)
-        low += 0.035 * (rng.uniform(-1.0, 1.0) - low)
-        roll[i] = low * 4.0 * math.exp(-t * 4.2) * (0.65 + 0.35 * math.sin(TWO_PI * 11.0 * t + var_idx))
-    mix_mono(L, R, crack, gain=0.75, pan=0.0)
-    mix_mono(L, R, sub, gain=0.9, pan=0.0)
-    mix_mono(L, R, roll, gain=0.55, pan=rng.uniform(-0.3, 0.3))
-    return master_stereo(L, R, target_peak_dbfs=-2.0, tail_fade_ms=120.0)
+    mix_mono(L, R, punch(n, rng, 420.0, 62.0, 26.0, 8.0), gain=0.75, pan=0.0)
+    mix_mono(L, R, whoosh(n, rng, 0.55, 0.16, 0.1, 0.75), gain=0.55, pan=0.0)
+    for k, freq in enumerate((D5, A5, D6, E6, D6 * 1.5, A5 * 2.0 * 1.5, D6 * 2.0)):
+        first = int((0.03 + 0.022 * k) * SR)
+        mix_mono(L, R, bell(n, freq, 4.5 + k * 0.7, first, 2.2, 3.53), gain=0.24, pan=(-0.7 if k % 2 else 0.7) * (k / 6.0))
+    mix_mono(L, R, crackle(n, rng, 0.006, 7.0, int(0.1 * SR)), gain=0.3, pan=0.0)
+    return finish(L, R, -2.0, 140.0, 0.3)
 
 
-def synth_well_open(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Reversed swell: pitch and noise are sucked upward and cut dead just before the burst."""
-    rng = random.Random(seed)
-    n = int(0.5 * SR)
-    L, R = new_stereo(n)
-    buf = [0.0] * n
-    phase = 0.0
-    low = 0.0
-    for i in range(n):
-        t = i / n
-        phase += TWO_PI * exp_lerp(70.0, 420.0, t * t) / SR
-        low += (0.02 + 0.25 * t * t) * (rng.uniform(-1.0, 1.0) - low)
-        buf[i] = (0.7 * math.sin(phase + 1.4 * math.sin(phase * 0.5)) + low * 1.3) * t ** 1.8
-    mix_mono(L, R, buf, gain=0.9, pan=0.0)
-    return master_stereo(L, R, target_peak_dbfs=-5.0, tail_fade_ms=12.0)
-
-
-def synth_well_burst(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Heavy implosion: a long falling sub with a hard slap in front."""
-    rng = random.Random(seed)
-    n = int(0.8 * SR)
-    L, R = new_stereo(n)
-    buf = [0.0] * n
-    phase = 0.0
-    for i in range(n):
-        t = i / SR
-        phase += TWO_PI * (32.0 + 190.0 * math.exp(-t * 12.0)) / SR
-        buf[i] = math.tanh(2.2 * math.sin(phase)) * math.exp(-t * 4.6) + rng.uniform(-0.8, 0.8) * math.exp(-t * 42.0)
-    mix_mono(L, R, buf, gain=0.9, pan=0.0)
-    return master_stereo(L, R, target_peak_dbfs=-2.0, tail_fade_ms=110.0)
-
-
-def synth_ice_shatter(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Glass-hard crack followed by a spray of tiny ringing splinters."""
+def synth_split_shot(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """A snap, then two bright pings ricochet apart left and right."""
     rng = random.Random(seed)
     n = int(0.34 * SR)
     L, R = new_stereo(n)
-    crack = [rng.uniform(-1.0, 1.0) * math.exp(-(i / SR) * 130.0) for i in range(n)]
-    mix_mono(L, R, crack, gain=0.8, pan=0.0)
-    for k in range(11):
-        first = int(rng.uniform(0.0, 0.13) * SR) if k else 0
-        freq = rng.uniform(2300.0, 6800.0)
-        decay = rng.uniform(26.0, 60.0)
+    mix_mono(L, R, punch(n, rng, 900.0, 190.0, 70.0, 34.0), gain=0.6, pan=0.0)
+    for start, pan, base in ((0.0, -0.8, D6 * 1.5), (0.03, 0.8, D6 * 2.0)):
+        first = int(start * SR)
+        buf = [0.0] * n
+        phase = 0.0
+        for i in range(first, n):
+            t = (i - first) / SR
+            phase += TWO_PI * base * (1.0 + 0.7 * math.exp(-t * 45.0)) / SR
+            buf[i] = (math.sin(phase) + 0.45 * math.sin(phase * 2.76)) * math.exp(-t * 17.0)
+        mix_mono(L, R, buf, gain=0.45, pan=pan)
+    return finish(L, R, -6.0, 50.0)
+
+
+def synth_fire_jump(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """A fireball catching: a chesty whump, a roar that opens up, and dry crackles."""
+    rng = random.Random(seed)
+    n = int(0.5 * SR)
+    L, R = new_stereo(n)
+    mix_mono(L, R, punch(n, rng, 260.0, 88.0, 20.0, 13.0, 2.0), gain=0.7, pan=0.0)
+    mix_mono(L, R, whoosh(n, rng, 0.42, 0.28, 0.05, 0.42), gain=0.95, pan=rng.uniform(-0.3, 0.3))
+    mix_mono(L, R, crackle(n, rng, 0.005, 5.0, int(0.05 * SR)), gain=0.5, pan=rng.uniform(-0.5, 0.5))
+    return finish(L, R, -5.5, 70.0)
+
+
+def synth_thunderclap(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """A ripping triple crack, a body slam under it, then a long rolling tail."""
+    rng = random.Random(seed)
+    n = int(1.35 * SR)
+    L, R = new_stereo(n)
+    for start, gain, pan in ((0.0, 1.0, 0.0), (0.032, 0.7, -0.6), (0.071, 0.55, 0.6)):
+        first = int(start * SR)
         buf = [0.0] * n
         for i in range(first, n):
             t = (i - first) / SR
-            buf[i] = (math.sin(TWO_PI * freq * t) + 0.4 * math.sin(TWO_PI * freq * 1.52 * t)) * math.exp(-t * decay)
-        mix_mono(L, R, buf, gain=0.3, pan=rng.uniform(-0.7, 0.7))
-    return master_stereo(L, R, target_peak_dbfs=-6.0, tail_fade_ms=40.0)
+            buf[i] = math.tanh(3.0 * rng.uniform(-1.0, 1.0)) * math.exp(-t * 42.0)
+        mix_mono(L, R, buf, gain=0.6 * gain, pan=pan)
+    mix_mono(L, R, punch(n, rng, 520.0, 46.0, 15.0, 4.6, 3.4), gain=0.95, pan=0.0)
+    for pan in (-0.7, 0.7):
+        roll = [0.0] * n
+        low = 0.0
+        wobble = rng.uniform(7.0, 13.0)
+        for i in range(n):
+            t = i / SR
+            low += 0.05 * (rng.uniform(-1.0, 1.0) - low)
+            roll[i] = low * 4.0 * math.exp(-t * 2.9) * (0.6 + 0.4 * math.sin(TWO_PI * wobble * t))
+        mix_mono(L, R, roll, gain=0.5, pan=pan)
+    return finish(L, R, -1.0, 220.0, 0.3, 2.0)
+
+
+def synth_well_open(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Everything is sucked inward: rising growl and air, then a dead stop before the burst."""
+    rng = random.Random(seed)
+    n = int(0.5 * SR)
+    L, R = new_stereo(n)
+    for detune, pan in ((1.0, 0.0), (1.012, -0.8), (0.988, 0.8)):
+        buf = [0.0] * n
+        phase = 0.0
+        for i in range(n):
+            t = i / n
+            phase += TWO_PI * exp_lerp(73.4, 587.3, t * t) * detune / SR
+            pulse = 0.65 + 0.35 * math.sin(TWO_PI * (6.0 + 34.0 * t) * i / SR)
+            buf[i] = math.tanh(2.4 * math.sin(phase + 1.6 * math.sin(phase * 0.5))) * t ** 1.5 * pulse
+        mix_mono(L, R, buf, gain=0.42, pan=pan)
+    mix_mono(L, R, whoosh(n, rng, 0.5, 0.96, 0.02, 0.6), gain=0.7, pan=0.0)
+    return master_stereo(L, R, target_peak_dbfs=-3.5, tail_fade_ms=8.0, limiter_drive=1.5)
+
+
+def synth_well_burst(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """The biggest hit in the game: slap, falling body, and a dark fifth hanging after it."""
+    rng = random.Random(seed)
+    n = int(1.25 * SR)
+    L, R = new_stereo(n)
+    mix_mono(L, R, punch(n, rng, 760.0, 41.0, 13.0, 3.8, 4.0), gain=1.0, pan=0.0)
+    mix_mono(L, R, whoosh(n, rng, 0.8, 0.05, 0.03, 0.8), gain=0.7, pan=0.0)
+    for freq, pan in ((D3, 0.0), (A3, -0.5), (D4, 0.5)):
+        mix_mono(L, R, bell(n, freq, 3.4, 0, 2.6, 0.5), gain=0.28, pan=pan)
+    mix_mono(L, R, crackle(n, rng, 0.004, 4.0, int(0.06 * SR)), gain=0.4, pan=0.0)
+    return finish(L, R, -0.8, 200.0, 0.32, 2.2)
+
+
+def synth_ice_shatter(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """A thick pane breaking: knock, glass crack, then splinters raining down both sides."""
+    rng = random.Random(seed)
+    n = int(0.55 * SR)
+    L, R = new_stereo(n)
+    mix_mono(L, R, punch(n, rng, 620.0, 150.0, 48.0, 24.0), gain=0.65, pan=0.0)
+    crack = [rng.uniform(-1.0, 1.0) * math.exp(-(i / SR) * 75.0) for i in range(n)]
+    mix_mono(L, R, crack, gain=0.7, pan=0.0)
+    for k in range(13):
+        first = int((0.006 + 0.24 * (k / 13.0) ** 1.4 + rng.uniform(0.0, 0.02)) * SR)
+        freq = rng.choice((D6, E6, D6 * 1.5, D6 * 2.0, E6 * 2.0, D6 * 3.0)) * rng.uniform(0.985, 1.015)
+        mix_mono(L, R, bell(n, freq, rng.uniform(17.0, 34.0), first, 1.8, 3.53), gain=0.32 * (1.0 - 0.5 * k / 13.0), pan=rng.uniform(-0.9, 0.9))
+    return finish(L, R, -4.5, 70.0)
 
 
 def synth_shrapnel(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Punchy low pop with a burst of dull metal ticks flying outward."""
+    """A shotgun thump that sprays ringing metal outward."""
     rng = random.Random(seed)
-    n = int(0.24 * SR)
+    n = int(0.36 * SR)
     L, R = new_stereo(n)
-    pop = [0.0] * n
+    mix_mono(L, R, punch(n, rng, 480.0, 96.0, 40.0, 19.0, 3.2), gain=0.95, pan=0.0)
+    blast = [rng.uniform(-1.0, 1.0) * math.exp(-(i / SR) * 48.0) for i in range(n)]
+    mix_mono(L, R, blast, gain=0.4, pan=0.0)
+    for k in range(6):
+        first = int((0.01 + 0.02 * k + rng.uniform(0.0, 0.008)) * SR)
+        mix_mono(L, R, bell(n, rng.uniform(1500.0, 3400.0), 40.0, first, 2.6, 1.41), gain=0.32, pan=(-0.85 if k % 2 else 0.85))
+    return finish(L, R, -5.0, 50.0)
+
+
+def synth_volatile_blast(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Fat, short explosion with a hard front, built to be heard many times in a row."""
+    rng = random.Random(seed)
+    n = int(0.55 * SR)
+    L, R = new_stereo(n)
+    mix_mono(L, R, punch(n, rng, 560.0, 70.0, 24.0, 10.5, 3.6), gain=1.0, pan=0.0)
+    mix_mono(L, R, whoosh(n, rng, 0.45, 0.05, 0.04, 0.55), gain=0.85, pan=rng.uniform(-0.2, 0.2))
+    mix_mono(L, R, crackle(n, rng, 0.006, 8.0, int(0.04 * SR)), gain=0.5, pan=rng.uniform(-0.4, 0.4))
+    return finish(L, R, -3.5, 80.0, 0.24, 2.0)
+
+
+def synth_wire_zap(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """A plucked power cable: a tight electric twang with a spark on the front."""
+    rng = random.Random(seed)
+    n = int(0.28 * SR)
+    L, R = new_stereo(n)
+    buf = [0.0] * n
     phase = 0.0
     for i in range(n):
         t = i / SR
-        phase += TWO_PI * (85.0 + 260.0 * math.exp(-t * 55.0)) / SR
-        pop[i] = math.tanh(1.8 * math.sin(phase)) * math.exp(-t * 26.0) + rng.uniform(-0.7, 0.7) * math.exp(-t * 95.0)
-    mix_mono(L, R, pop, gain=0.9, pan=0.0)
-    for k in range(5):
-        first = int((0.012 + 0.022 * k + rng.uniform(0.0, 0.008)) * SR)
-        freq = rng.uniform(1300.0, 3000.0)
-        buf = [0.0] * n
-        for i in range(first, n):
-            t = (i - first) / SR
-            buf[i] = (math.sin(TWO_PI * freq * t) + 0.6 * math.sin(TWO_PI * freq * 2.41 * t)) * math.exp(-t * 85.0)
-        mix_mono(L, R, buf, gain=0.34, pan=(-0.6 if k % 2 else 0.6))
-    return master_stereo(L, R, target_peak_dbfs=-6.0, tail_fade_ms=30.0)
+        phase += TWO_PI * (D4 * (1.0 + 1.6 * math.exp(-t * 60.0)) + 9.0 * math.sin(TWO_PI * 38.0 * t)) / SR
+        bright = 1.0 + 7.0 * math.exp(-t * 22.0)
+        buf[i] = math.tanh(bright * math.sin(phase)) * math.exp(-t * 15.0)
+    mix_mono(L, R, buf, gain=0.5, pan=0.0)
+    mix_mono(L, R, crackle(n, rng, 0.03, 26.0), gain=0.6, pan=rng.uniform(-0.6, 0.6))
+    mix_mono(L, R, bell(n, D6 * 2.0, 32.0, 0, 2.4, 1.41), gain=0.22, pan=rng.uniform(-0.6, 0.6))
+    return finish(L, R, -6.5, 40.0)
+
+
+def synth_overclock_install(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Parts fly in and lock: suction, two latches, then a slam with a power chord on top."""
+    rng = random.Random(seed)
+    n = int(1.3 * SR)
+    L, R = new_stereo(n)
+    lock = 0.2
+    at = int(lock * SR)
+    mix_mono(L, R, whoosh(n, rng, lock, 0.97, 0.02, 0.7), gain=0.7, pan=0.0)
+    for start, pan in ((0.1, -0.7), (0.15, 0.7)):
+        mix_mono(L, R, bell(n, 1900.0, 70.0, int(start * SR), 3.0, 1.41), gain=0.4, pan=pan)
+    mix_mono(L, R, punch(n, rng, 620.0, 55.0, 17.0, 6.0, 3.6, at), gain=0.95, pan=0.0)
+    for k, (freq, pan) in enumerate(((D4, 0.0), (A3 * 2.0, -0.5), (D5, 0.5), (A5, -0.3), (D6, 0.3))):
+        mix_mono(L, R, bell(n, freq, 3.0 + 0.6 * k, at, 2.4, 1.0), gain=0.3, pan=pan)
+    return finish(L, R, -1.5, 220.0, 0.28, 1.8)
 
 
 def synth_fusion(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Two tones slide together, lock into one bright chord and hit hard."""
+    """Two tones race together, collide into one huge chord, then a run climbs out of it."""
     rng = random.Random(seed)
-    n = int(1.1 * SR)
+    n = int(1.9 * SR)
     L, R = new_stereo(n)
-    lock = 0.28
-    for start, pan in ((110.0, -0.7), (440.0, 0.7)):
+    lock = 0.3
+    at = int(lock * SR)
+    for start, pan in ((D3 * 0.5, -0.9), (D5, 0.9)):
         buf = [0.0] * n
         phase = 0.0
-        for i in range(int(lock * SR)):
-            t = i / (lock * SR)
-            phase += TWO_PI * exp_lerp(start, 220.0, t) / SR
-            buf[i] = math.tanh(1.6 * math.sin(phase)) * t
-        mix_mono(L, R, buf, gain=0.4, pan=pan)
-    for ratio, pan in ((1.0, 0.0), (1.5, -0.4), (2.0, 0.4), (3.0, -0.2), (4.0, 0.2)):
-        buf = [0.0] * n
-        for i in range(int(lock * SR), n):
-            t = i / SR - lock
-            buf[i] = math.sin(TWO_PI * 220.0 * ratio * t + 0.9 * math.sin(TWO_PI * 220.0 * ratio * t)) * math.exp(-t * (3.0 + ratio))
-        mix_mono(L, R, buf, gain=0.34 / ratio ** 0.3, pan=pan)
-    hit = [0.0] * n
-    phase = 0.0
-    for i in range(int(lock * SR), n):
-        t = i / SR - lock
-        phase += TWO_PI * (45.0 + 150.0 * math.exp(-t * 22.0)) / SR
-        hit[i] = math.sin(phase) * math.exp(-t * 7.0) + rng.uniform(-0.6, 0.6) * math.exp(-t * 60.0)
-    mix_mono(L, R, hit, gain=0.8, pan=0.0)
-    return master_stereo(L, R, target_peak_dbfs=-3.0, tail_fade_ms=120.0)
+        for i in range(at):
+            t = i / at
+            phase += TWO_PI * exp_lerp(start, D4, t * t) / SR
+            buf[i] = math.tanh(2.6 * math.sin(phase)) * t ** 1.4
+        mix_mono(L, R, buf, gain=0.45, pan=pan)
+    mix_mono(L, R, whoosh(n, rng, lock, 0.97, 0.02, 0.8), gain=0.6, pan=0.0)
+    mix_mono(L, R, punch(n, rng, 820.0, 44.0, 13.0, 3.6, 4.0, at), gain=1.0, pan=0.0)
+    for k, (freq, pan) in enumerate(((D3, 0.0), (D4, -0.3), (A3 * 2.0, 0.3), (D5, -0.6), (A5, 0.6))):
+        mix_mono(L, R, bell(n, freq, 2.0 + 0.4 * k, at, 2.8, 1.0), gain=0.32, pan=pan)
+    for k, semi in enumerate((0, 3, 5, 7, 12)):
+        first = at + int((0.16 + 0.07 * k) * SR)
+        mix_mono(L, R, bell(n, D5 * 2.0 ** (semi / 12.0), 6.0, first, 1.4, 2.0), gain=0.26, pan=(-0.6 if k % 2 else 0.6))
+    return finish(L, R, -0.8, 320.0, 0.3, 2.0)
+
+
+def synth_chain_tier(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Reward hit for a long chain: a three-note climb landing on a hard drum."""
+    rng = random.Random(seed)
+    n = int(0.95 * SR)
+    L, R = new_stereo(n)
+    for k, semi in enumerate((0, 7, 12)):
+        first = int(0.055 * k * SR)
+        decay = 15.0 if k < 2 else 4.0
+        for freq, pan in ((D5, -0.4), (D5 * 2.0, 0.4)):
+            mix_mono(L, R, bell(n, freq * 2.0 ** (semi / 12.0), decay, first, 2.2, 1.0), gain=0.34, pan=pan)
+    mix_mono(L, R, punch(n, rng, 540.0, 66.0, 20.0, 7.0, 3.2, int(0.11 * SR)), gain=0.9, pan=0.0)
+    return finish(L, R, -2.0, 170.0, 0.26, 1.7)
 
 
 def synth_portal_open(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
@@ -1433,6 +1511,10 @@ MANIFEST: List[Tuple[str, Callable[[int, int], Tuple[List[float], List[float]]],
     ("ice_shatter", synth_ice_shatter, 2, 15900),
     ("shrapnel", synth_shrapnel, 2, 16000),
     ("fusion", synth_fusion, 1, 16100),
+    ("volatile_blast", synth_volatile_blast, 2, 16200),
+    ("wire_zap", synth_wire_zap, 2, 16300),
+    ("overclock_install", synth_overclock_install, 1, 16400),
+    ("chain_tier", synth_chain_tier, 1, 16500),
 ]
 
 
