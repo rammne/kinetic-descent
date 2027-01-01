@@ -30,6 +30,9 @@ const SFX_MANIFEST: Dictionary = {
 	&"telegraph_spitter": ["telegraph_spitter_01.wav"],
 	&"telegraph_bulwark": ["telegraph_bulwark_01.wav"],
 	&"armor_deflect": ["armor_deflect_01.wav", "armor_deflect_02.wav"],
+	&"cryo_nova": ["cryo_nova_01.wav"],
+	&"chain_arc": ["chain_arc_01.wav", "chain_arc_02.wav"],
+	&"portal_open": ["portal_open_01.wav"],
 }
 const BULLET_HIT_SFX_COOLDOWN_USEC: int = 28000
 const KILL_COMBO_WINDOW_USEC: int = 1200000
@@ -47,6 +50,10 @@ const GLOW_INTENSITY_RANGE: Vector2 = Vector2(0.4, 0.95)
 const GLOW_BLOOM_RANGE: Vector2 = Vector2(0.15, 0.34)
 const GLOW_BLEND_RATE: float = 4.0
 const EDGE_PULSE_RATE: float = 7.0
+
+const MAX_ARCS: int = 24
+const ARC_LIFE: float = 0.16
+const ARC_SEGMENT_LENGTH: float = 22.0
 
 const SHAKE_DECAY_RATE: float = 16.0
 const SHAKE_MAX_OFFSET: float = 28.0
@@ -78,6 +85,8 @@ var _zoom_active: bool = false
 # --- Wall-clock Hitstop & Impact Frame ---
 var _hitstop_active: bool = false
 var _hitstop_end_usec: int = 0
+var _slow_motion_scale: float = 1.0
+var _slow_motion_end_usec: int = 0
 var _last_process_usec: int = 0
 
 var _impact_frames_remaining: int = 0
@@ -117,6 +126,7 @@ var _decal_write_idx: int = 0
 var _rings: Array[Dictionary] = []
 var _shards: Array[Dictionary] = []
 var _telegraphs: Array[Dictionary] = []
+var _arcs: Array[Dictionary] = []
 var _vfx_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 # --- SFX Asset Bank & Bus Mastering ---
@@ -202,6 +212,14 @@ func trigger_hitstop(duration_ms: float) -> void:
 	if not _hitstop_active:
 		_hitstop_active = true
 		Engine.time_scale = HITSTOP_TIME_SCALE
+
+
+## Slows the game for a real-time duration. Hitstop takes priority and resumes into it.
+func trigger_slow_motion(time_scale: float, duration_ms: float) -> void:
+	_slow_motion_scale = clampf(time_scale, 0.05, 1.0)
+	_slow_motion_end_usec = Time.get_ticks_usec() + int(duration_ms * 1000.0)
+	if not _hitstop_active:
+		Engine.time_scale = _slow_motion_scale
 
 
 func trigger_screen_shake(intensity_px: float, direction: Vector2 = Vector2.ZERO) -> void:
@@ -312,6 +330,39 @@ func trigger_blast(pos: Vector2, radius: float, color: Color) -> void:
 	_spawn_ring(pos, 10.0, radius, 0.24, color, 5.0)
 	_spawn_triangle_shards(pos, 8, 150.0, 340.0, 0.28, color, 7.5)
 	play_sfx(&"explosion", _vfx_rng.randf_range(1.15, 1.3), -6.0)
+
+
+func trigger_cryo_nova(pos: Vector2, radius: float) -> void:
+	trigger_screen_flash(Color(0.55, 0.9, 1.0, 0.16), 0.18)
+	_spawn_ring(pos, 12.0, radius, 0.34, Color(0.6, 0.92, 1.0), 8.0)
+	_spawn_ring(pos, 6.0, radius * 0.7, 0.28, COLOR_WHITE, 3.0)
+	_spawn_triangle_shards(pos, 18, 260.0, 560.0, 0.4, Color(0.72, 0.95, 1.0), 8.0)
+	play_sfx(&"cryo_nova", _vfx_rng.randf_range(0.97, 1.04), -2.0)
+
+
+func trigger_chain_arc(from: Vector2, to: Vector2) -> void:
+	if _vfx_drawer == null:
+		return
+	if _arcs.size() >= MAX_ARCS:
+		_arcs.remove_at(0)
+	var points := PackedVector2Array([from])
+	var side: Vector2 = from.direction_to(to).orthogonal()
+	var segments: int = maxi(int(from.distance_to(to) / ARC_SEGMENT_LENGTH), 2)
+	for i: int in range(1, segments):
+		points.append(from.lerp(to, float(i) / float(segments)) + side * _vfx_rng.randf_range(-11.0, 11.0))
+	points.append(to)
+	_arcs.append({"points": points, "age": 0.0})
+	_vfx_drawer.queue_redraw()
+	play_sfx(&"chain_arc", _vfx_rng.randf_range(0.9, 1.15), -6.0)
+
+
+## Arena-wide pulse when an objective is cleared.
+func trigger_objective_cleared(pos: Vector2) -> void:
+	trigger_slow_motion(0.35, 350.0)
+	trigger_screen_shake(8.0)
+	trigger_screen_flash(Color(0.0, 0.960784, 1.0, 0.18), 0.3)
+	_spawn_ring(pos, 30.0, 900.0, 0.5, COLOR_CYAN, 9.0)
+	play_sfx(&"portal_open")
 
 
 func play_sfx(sfx_id: StringName, pitch_scale: float = 1.0, volume_db: float = 0.0) -> void:
@@ -747,9 +798,13 @@ func _on_floor_descended(_new_floor: int) -> void:
 # ==============================================================================
 
 func _update_hitstop(now_usec: int) -> void:
+	if _slow_motion_scale < 1.0 and now_usec >= _slow_motion_end_usec:
+		_slow_motion_scale = 1.0
+		if not _hitstop_active:
+			Engine.time_scale = 1.0
 	if _hitstop_active and now_usec >= _hitstop_end_usec:
 		_hitstop_active = false
-		Engine.time_scale = 1.0
+		Engine.time_scale = _slow_motion_scale
 
 
 func _update_impact_frame() -> void:
@@ -800,7 +855,7 @@ func _update_overdrive_escalation(real_delta: float) -> void:
 	_edge_rect.visible = _overdrive_tier >= 5
 	if _edge_rect.visible:
 		_edge_phase += real_delta * EDGE_PULSE_RATE
-		_edge_rect.modulate.a = 0.11 + 0.05 * sin(_edge_phase)
+		_edge_rect.modulate.a = 0.06 + 0.03 * sin(_edge_phase)
 
 
 func _apply_glow() -> void:
@@ -905,9 +960,13 @@ func _update_camera_fx(real_delta: float) -> void:
 
 
 func _update_vfx(delta: float) -> void:
-	if _rings.is_empty() and _shards.is_empty() and _telegraphs.is_empty():
+	if _rings.is_empty() and _shards.is_empty() and _telegraphs.is_empty() and _arcs.is_empty():
 		return
 	_update_telegraphs(delta)
+	for a: int in range(_arcs.size() - 1, -1, -1):
+		_arcs[a]["age"] = float(_arcs[a]["age"]) + delta
+		if float(_arcs[a]["age"]) >= ARC_LIFE:
+			_arcs.remove_at(a)
 
 	var i: int = _rings.size() - 1
 	while i >= 0:
@@ -1035,6 +1094,7 @@ func _clear_world_fx() -> void:
 	_rings.clear()
 	_shards.clear()
 	_telegraphs.clear()
+	_arcs.clear()
 	if is_inside_tree():
 		if _decal_drawer != null:
 			_decal_drawer.queue_redraw()
@@ -1170,6 +1230,11 @@ func _on_draw_vfx() -> void:
 		col.a *= (1.0 - t)
 		var width: float = maxf(float(ring["width"]) * (1.0 - t * 0.65), 1.0)
 		_vfx_drawer.draw_arc(ring["pos"] as Vector2, radius, 0.0, TAU, 28, col, width)
+
+	for arc: Dictionary in _arcs:
+		var fade: float = 1.0 - float(arc["age"]) / ARC_LIFE
+		_vfx_drawer.draw_polyline(arc["points"], Color(0.35, 0.75, 1.0, 0.45 * fade), 7.0)
+		_vfx_drawer.draw_polyline(arc["points"], Color(0.9, 0.98, 1.0, fade), 2.0)
 
 	for telegraph: Dictionary in _telegraphs:
 		if not is_instance_valid(telegraph["enemy"]):

@@ -42,6 +42,11 @@ const MUZZLE_FLASH_OVERCHARGED_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.98)
 @export var overcharged_spread_degrees: float = 1.0
 @export var projectile_scene: PackedScene = preload("res://scenes/combat/projectile.tscn")
 
+# Overclock modifiers, recomputed by OverclockController whenever the loadout changes (#15).
+var fire_rate_mult: float = 1.0
+var bonus_pierce: int = 0
+var sweet_spot_scale: float = 1.0
+
 var _current_ammo: int = 24
 var _reload_state: ReloadState = ReloadState.READY
 var _reload_elapsed: float = 0.0
@@ -261,11 +266,11 @@ func _trigger_muzzle_flash(spawn_pos: Vector2, shot_dir: Vector2) -> void:
 
 
 func _get_sweet_spot_start_norm() -> float:
-	return clampf(sweet_spot_start / maxf(reload_duration, 0.001), 0.0, 1.0)
+	return clampf(get_effective_sweet_spot().x / maxf(reload_duration, 0.001), 0.0, 1.0)
 
 
 func _get_sweet_spot_end_norm() -> float:
-	return clampf(sweet_spot_end / maxf(reload_duration, 0.001), 0.0, 1.0)
+	return clampf(get_effective_sweet_spot().y / maxf(reload_duration, 0.001), 0.0, 1.0)
 
 
 func _get_spawn_parent() -> Node:
@@ -358,7 +363,8 @@ func request_reload() -> void:
 		_active_reload_attempted = true
 		var ss_start_norm: float = _get_sweet_spot_start_norm()
 		var ss_end_norm: float = _get_sweet_spot_end_norm()
-		if _reload_elapsed >= sweet_spot_start and _reload_elapsed <= sweet_spot_end:
+		var sweet_spot: Vector2 = get_effective_sweet_spot()
+		if _reload_elapsed >= sweet_spot.x and _reload_elapsed <= sweet_spot.y:
 			_current_ammo = mag_size
 			_reload_state = ReloadState.READY
 			_reload_elapsed = 0.0
@@ -415,7 +421,7 @@ func get_max_ammo() -> int:
 
 
 func get_effective_fire_rate() -> float:
-	return fire_rate * overcharge_fire_rate_mult if is_overcharged() else fire_rate
+	return fire_rate * fire_rate_mult * (overcharge_fire_rate_mult if is_overcharged() else 1.0)
 
 
 func get_effective_spread_degrees() -> float:
@@ -423,7 +429,20 @@ func get_effective_spread_degrees() -> float:
 
 
 func get_effective_pierce() -> int:
-	return overcharge_bonus_pierce if is_overcharged() else 0
+	return bonus_pierce + (overcharge_bonus_pierce if is_overcharged() else 0)
+
+
+## Sweet-spot (start, end) in seconds. Overclocks scale its width around a fixed center.
+func get_effective_sweet_spot() -> Vector2:
+	var center: float = (sweet_spot_start + sweet_spot_end) * 0.5
+	var half_width: float = (sweet_spot_end - sweet_spot_start) * 0.5 * sweet_spot_scale
+	return Vector2(center - half_width, center + half_width)
+
+
+func set_overclock_modifiers(new_fire_rate_mult: float, new_bonus_pierce: int, new_sweet_spot_scale: float) -> void:
+	fire_rate_mult = new_fire_rate_mult
+	bonus_pierce = new_bonus_pierce
+	sweet_spot_scale = new_sweet_spot_scale
 
 
 func get_reload_progress() -> float:

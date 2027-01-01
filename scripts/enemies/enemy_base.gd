@@ -9,6 +9,9 @@ const SIGHT_MASK: int = 33 # world (1) + destructible (32)
 const STEER_REFRESH: float = 0.25
 const NAV_AGENT_RADIUS: float = 16.0
 const WAYPOINT_TOLERANCE: float = 5.0
+const BLINK_CRIT_MULTIPLIER: float = 2.5
+const FROZEN_TINT: Color = Color(0.45, 0.85, 1.6, 1.0)
+const MARKED_TINT: Color = Color(1.7, 1.7, 1.7, 1.0)
 const STALL_SPEED_RATIO: float = 0.3
 const DETOUR_DURATION: float = 0.6
 
@@ -29,6 +32,7 @@ var parryable_window_active: bool = false
 var stun_timer: float = 0.0
 var shoved_timer: float = 0.0
 var blink_mark_timer: float = 0.0
+var freeze_timer: float = 0.0
 var spawn_grace_timer: float = 0.8
 var _knockback_velocity: Vector2 = Vector2.ZERO
 var _steer_timer: float = 0.0
@@ -91,6 +95,25 @@ func on_parried(parry_direction: Vector2) -> void:
 	_knockback_velocity = parry_direction.normalized() * 520.0
 
 
+## Freezing is a stun the Cryo Vent can tell apart, so it interrupts wind-ups like any stun.
+func apply_freeze(duration: float) -> void:
+	if is_dead:
+		return
+	freeze_timer = maxf(freeze_timer, duration)
+	stun_timer = maxf(stun_timer, duration)
+
+
+func apply_blink_mark(duration: float) -> void:
+	blink_mark_timer = duration
+
+
+## Spends the Blink-Strike mark. Returns whether there was one.
+func consume_blink_mark() -> bool:
+	var was_marked: bool = blink_mark_timer > 0.0
+	blink_mark_timer = 0.0
+	return was_marked
+
+
 func is_parryable() -> bool:
 	return parryable_window_active and not is_dead
 
@@ -144,6 +167,8 @@ func _physics_process(delta: float) -> void:
 	stun_timer = maxf(stun_timer - delta, 0.0)
 	shoved_timer = maxf(shoved_timer - delta, 0.0)
 	blink_mark_timer = maxf(blink_mark_timer - delta, 0.0)
+	freeze_timer = maxf(freeze_timer - delta, 0.0)
+	modulate = FROZEN_TINT if freeze_timer > 0.0 else (MARKED_TINT if blink_mark_timer > 0.0 else Color.WHITE)
 	_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, KNOCKBACK_DECEL * delta)
 	var steer: Vector2 = Vector2.ZERO
 	if stun_timer <= 0.0 and shoved_timer <= 0.0:

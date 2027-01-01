@@ -3,7 +3,11 @@ extends CharacterBody2D
 ## Player movement, Dash i-frames, Shove-Parry cone (#05), and Pulse Carbine /
 ## OverdriveSystem integration (#06).
 
+## Emitted once per enemy per dash, as the player passes through it.
+signal dashed_through(enemy: EnemyBase)
+
 const GROUP_NAME: StringName = &"player"
+const DASH_THROUGH_RADIUS: float = 38.0
 const WeaponPulseCarbineScript = preload("res://scripts/combat/weapon_pulse_carbine.gd")
 const OverdriveSystemScript = preload("res://scripts/combat/overdrive_system.gd")
 
@@ -79,6 +83,7 @@ var _dash_timer: float = 0.0
 var _iframe_timer: float = 0.0
 var _dash_cooldown_timer: float = 0.0
 var _dash_afterimage_timer: float = 0.0
+var _dash_hit_ids: Dictionary = {}
 
 var _shove_cooldown_timer: float = 0.0
 var _parry_window_timer: float = 0.0
@@ -170,6 +175,8 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
+	if _is_dashing:
+		_detect_dash_through()
 	if _is_dashing and _dash_timer <= 0.0:
 		_end_dash()
 
@@ -304,8 +311,17 @@ func perform_dash(direction: Vector2) -> void:
 	_invulnerable = _iframe_timer > 0.0
 	_dash_cooldown_timer = dash_cooldown
 	_dash_afterimage_timer = 0.0
+	_dash_hit_ids.clear()
 
 	EventBus.dash_triggered.emit(global_position, _dash_direction)
+
+
+func _detect_dash_through() -> void:
+	for enemy: EnemyBase in CombatUtils.get_enemies_in_radius(get_tree(), global_position, DASH_THROUGH_RADIUS):
+		var id: int = enemy.get_instance_id()
+		if not _dash_hit_ids.has(id):
+			_dash_hit_ids[id] = true
+			dashed_through.emit(enemy)
 
 
 func _end_dash() -> void:

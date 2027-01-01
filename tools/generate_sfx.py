@@ -1349,6 +1349,65 @@ def synth_armor_deflect(seed: int, var_idx: int) -> Tuple[List[float], List[floa
     return master_stereo(L, R, target_peak_dbfs=-6.0, tail_fade_ms=20.0)
 
 
+def synth_cryo_nova(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Glassy frost burst: falling shimmer partials over an icy air blast."""
+    rng = random.Random(seed)
+    n = int(0.55 * SR)
+    L, R = new_stereo(n)
+    for _ in range(9):
+        freq = rng.uniform(1800.0, 6200.0)
+        delay = int(rng.uniform(0.0, 0.10) * SR)
+        buf = [0.0] * n
+        for i in range(delay, n):
+            s = (i - delay) / SR
+            buf[i] = math.sin(TWO_PI * freq * (1.0 - 0.25 * s) * s) * math.exp(-s * rng_decay(freq))
+        mix_mono(L, R, buf, gain=0.16, pan=rng.uniform(-0.7, 0.7))
+    air = pink_noise(n, rng)
+    for i in range(n):
+        air[i] *= math.exp(-(i / SR) * 9.0)
+    mix_mono(L, R, air, gain=0.7, pan=0.0)
+    return master_stereo(L, R, target_peak_dbfs=-4.0, tail_fade_ms=60.0)
+
+
+def rng_decay(freq: float) -> float:
+    """Higher partials die faster, like real glass."""
+    return 5.0 + freq / 900.0
+
+
+def synth_chain_arc(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Dry electric snap with a jittering buzz tail."""
+    rng = random.Random(seed)
+    n = int(0.18 * SR)
+    L, R = new_stereo(n)
+    buf = [0.0] * n
+    phase = 0.0
+    freq = 1400.0
+    for i in range(n):
+        if i % 90 == 0:
+            freq = rng.uniform(500.0, 3800.0)
+        phase += TWO_PI * freq / SR
+        env = math.exp(-(i / SR) * 22.0)
+        buf[i] = (0.6 if math.sin(phase) > 0.0 else -0.6) * env + rng.uniform(-0.5, 0.5) * env * env
+    mix_mono(L, R, buf, gain=0.7, pan=rng.uniform(-0.3, 0.3))
+    return master_stereo(L, R, target_peak_dbfs=-7.0, tail_fade_ms=25.0)
+
+
+def synth_portal_open(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Rising open-fifth swell announcing the descent."""
+    rng = random.Random(seed)
+    n = int(0.95 * SR)
+    L, R = new_stereo(n)
+    for ratio, pan in ((1.0, 0.0), (1.5, -0.4), (2.0, 0.4), (3.0, 0.0)):
+        buf = [0.0] * n
+        phase = 0.0
+        for i in range(n):
+            t = i / n
+            phase += TWO_PI * 110.0 * ratio * exp_lerp(0.5, 1.0, min(t * 2.2, 1.0)) / SR
+            buf[i] = math.sin(phase + 0.8 * math.sin(phase * 2.0)) * math.sin(math.pi * t) ** 0.7
+        mix_mono(L, R, buf, gain=0.34 / ratio ** 0.4, pan=pan)
+    return master_stereo(L, R, target_peak_dbfs=-4.5, tail_fade_ms=90.0)
+
+
 # ==============================================================================
 # Manifest, Serialization & Acoustic QA
 # ==============================================================================
@@ -1370,6 +1429,9 @@ MANIFEST: List[Tuple[str, Callable[[int, int], Tuple[List[float], List[float]]],
     ("telegraph_spitter", synth_telegraph_spitter, 1, 14200),
     ("telegraph_bulwark", synth_telegraph_bulwark, 1, 14300),
     ("armor_deflect", synth_armor_deflect, 2, 14400),
+    ("cryo_nova", synth_cryo_nova, 1, 15100),
+    ("chain_arc", synth_chain_arc, 2, 15200),
+    ("portal_open", synth_portal_open, 1, 15300),
 ]
 
 

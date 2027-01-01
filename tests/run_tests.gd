@@ -5,6 +5,7 @@ extends Node
 
 const SUITES: Dictionary = {
 	"combat": "res://tests/test_director_and_combat.gd",
+	"overclocks": "res://tests/test_overclocks_and_objectives.gd",
 }
 
 
