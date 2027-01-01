@@ -50,7 +50,6 @@ func choose(index: int) -> void:
 		return
 	var picked: Resource = _choices[index]
 	_close()
-	JuiceManager.play_sfx(&"reload_hit")
 	EventBus.overclock_selected.emit(picked)
 
 
