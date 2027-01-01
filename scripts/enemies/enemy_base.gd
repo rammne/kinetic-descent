@@ -7,6 +7,8 @@ const GROUP_NAME: StringName = &"enemies"
 const KNOCKBACK_DECEL: float = 1300.0
 const SIGHT_MASK: int = 33 # world (1) + destructible (32)
 const STEER_REFRESH: float = 0.25
+const SEPARATION_REFRESH: float = 0.1
+const SEPARATION_SPEED: float = 120.0
 const NAV_AGENT_RADIUS: float = 16.0
 const WAYPOINT_TOLERANCE: float = 5.0
 const BLINK_CRIT_MULTIPLIER: float = 2.5
@@ -37,6 +39,9 @@ var blink_mark_timer: float = 0.0
 var freeze_timer: float = 0.0
 var spawn_grace_timer: float = 0.8
 var _knockback_velocity: Vector2 = Vector2.ZERO
+var _body_radius: float = 12.0
+var _separation: Vector2 = Vector2.ZERO
+var _separation_timer: float = 0.0
 var _steer_timer: float = 0.0
 var _steer_waypoint: Vector2 = Vector2.ZERO
 var _sees_target: bool = true
@@ -53,9 +58,16 @@ func _ready() -> void:
 	spawn_grace_timer = spawn_grace_duration
 	var collider := get_node_or_null("CollisionShape2D") as CollisionShape2D
 	if collider != null and collider.shape is CircleShape2D:
-		_waypoint_reached += maxf((collider.shape as CircleShape2D).radius - NAV_AGENT_RADIUS, 0.0)
-	# Spread path refreshes across frames so a full horde never repaths at once.
-	_steer_timer = float(get_instance_id() % 16) / 16.0 * STEER_REFRESH
+		_body_radius = (collider.shape as CircleShape2D).radius
+		_waypoint_reached += maxf(_body_radius - NAV_AGENT_RADIUS, 0.0)
+	# Enemies push apart by steering instead of colliding: body-to-body contacts between
+	# clumped Swarmers were half of the whole physics budget.
+	collision_mask = SIGHT_MASK
+	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+	# Spread refreshes across frames so a full horde never updates at once.
+	var phase: float = randf()
+	_steer_timer = phase * STEER_REFRESH
+	_separation_timer = phase * SEPARATION_REFRESH
 
 
 func _get_player() -> Player:
@@ -180,7 +192,11 @@ func _physics_process(delta: float) -> void:
 	var steer: Vector2 = Vector2.ZERO
 	if stun_timer <= 0.0 and shoved_timer <= 0.0:
 		steer = _compute_move_velocity(delta)
-	velocity = steer + _knockback_velocity
+	_separation_timer -= delta
+	if _separation_timer <= 0.0:
+		_separation_timer += SEPARATION_REFRESH
+		_separation = _compute_separation()
+	velocity = steer + _separation + _knockback_velocity
 	move_and_slide()
 
 	_detour_timer = maxf(_detour_timer - delta, 0.0)
@@ -188,6 +204,25 @@ func _physics_process(delta: float) -> void:
 		# Walking into a pillar: ignore the straight line for a moment and follow the navmesh.
 		_detour_timer = DETOUR_DURATION
 		_steer_timer = 0.0
+
+
+## Push away from overlapping neighbors, stronger the deeper the overlap.
+func _compute_separation() -> Vector2:
+	var push := Vector2.ZERO
+	for node: Node in get_tree().get_nodes_in_group(GROUP_NAME):
+		var other := node as EnemyBase
+		if other == self:
+			continue
+		var offset: Vector2 = global_position - other.global_position
+		var min_distance: float = _body_radius + other._body_radius
+		var distance_sq: float = offset.length_squared()
+		if distance_sq >= min_distance * min_distance:
+			continue
+		var distance: float = sqrt(distance_sq)
+		# Two enemies on the exact same spot need some direction to split along.
+		var away: Vector2 = offset / distance if distance > 0.01 else Vector2.from_angle(float(get_instance_id() % 64))
+		push += away * (1.0 - distance / min_distance) * 2.0
+	return push.limit_length(1.0) * SEPARATION_SPEED
 
 
 func _is_against_cover() -> bool:
