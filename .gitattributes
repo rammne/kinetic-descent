@@ -1,0 +1,2 @@
+# Godot reads CRLF inside scene text as an extra line break, so keep LF everywhere
+* text=auto eol=lf

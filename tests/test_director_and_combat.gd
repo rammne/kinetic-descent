@@ -438,3 +438,4 @@ func test_menu_fits_on_screen() -> void:
 	await wait_physics(3)
 	var column: Rect2 = (menu.get_node("Center/Column") as Control).get_global_rect()
 	check(column.position.y >= 0.0 and column.end.y <= menu.size.y, "title and every button fit (%s in %s)" % [column, menu.size])
+	check(not (menu.get_node("Center/Column/Title") as Label).text.contains("\r"), "the title has no stray line break")
