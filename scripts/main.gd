@@ -20,6 +20,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	JuiceManager.reset_scene_effects()
 	if EventBus.arena_generated.is_connected(_on_arena_generated):
 		EventBus.arena_generated.disconnect(_on_arena_generated)
 

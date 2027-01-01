@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/arena/procedural_arena.tscn" id="2_arena"]
@@ -11,6 +11,8 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/objective_indicator.tscn" id="9_indicator"]
 [ext_resource type="PackedScene" path="res://scenes/ui/overclock_draft.tscn" id="10_draft"]
 [ext_resource type="PackedScene" path="res://scenes/ui/floor_wipe.tscn" id="11_wipe"]
+[ext_resource type="Script" path="res://scripts/score/score_system.gd" id="12_score"]
+[ext_resource type="PackedScene" path="res://scenes/ui/game_over.tscn" id="13_gameover"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 3
@@ -35,6 +37,9 @@ script = ExtResource("6_director")
 [node name="ObjectiveManager" type="Node" parent="."]
 script = ExtResource("8_objectives")
 
+[node name="ScoreSystem" type="Node" parent="."]
+script = ExtResource("12_score")
+
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(896, 576)
 
@@ -47,5 +52,7 @@ position = Vector2(896, 576)
 [node name="OverclockDraft" parent="." instance=ExtResource("10_draft")]
 
 [node name="FloorWipe" parent="." instance=ExtResource("11_wipe")]
+
+[node name="GameOver" parent="." instance=ExtResource("13_gameover")]
 
 [node name="DebugOverlay" parent="." instance=ExtResource("7_debug")]
