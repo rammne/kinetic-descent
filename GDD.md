@@ -218,14 +218,15 @@ Because the game uses **minimalist geometric shapes**, *game feel* is a first-cl
 - **2D Glow**: Only near-white pixels glow (`hdr_threshold: 0.82`, `bloom: 0`), so dark floors stay dark at every Overdrive tier.
 
 ### Juice Checklist (Mandatory for MVP)
-| Feedback Event | Hitstop | Impact Frame | Camera Shake | Particles / Decals | Audio Cue |
+| Feedback Event | Hitstop | Impact Frame | Camera Shake | Particles / Debris | Audio Cue |
 |---|---|---|---|---|---|
 | **Bullet Hit** | `0ms` | No | `1px` micro | Contact star + sparks + body squash + 50ms white hit-flash shader | Crisp percussive tick |
 | **Swarmer Kill** | `0ms` | No | `2px` | The body breaks apart along the killing shot, and the pieces stay on the floor | Pitch-escalating chime (scales with combo) |
 | **Active Reload Hit** | `20ms` | Subtle cyan flash | `3px` | Zoom punch (`1.0 → 1.03`) | Sharp metallic *clack-zing!*, rising in pitch with the streak |
 | **Reload Shockwave** | `28–50ms`, by enemies hit | Two held poses on reaching a x5 streak | `5–9px` | White ring out to its full reach with a cyan inner ring, contact stars and squashed bodies | Low thump under the reload sound |
 | **Last 5 Rounds** | — | — | — | Ammo pips under the ship stand taller, orange then crimson, with a count | Tick rising in pitch, low clunk when dry |
-| **Elite / Special Kill** | `40ms` | One held pose in the Special's color | `7px` | Geometric shatter + lingering floor scar | Deep synth crunch + Overdrive swell |
+| **Elite / Special Kill** | `40ms` | One held pose in the Special's color | `7px` | The body breaks into larger pieces that stay on the floor | Deep synth crunch + Overdrive swell |
+| **Canister / Cover Break** | `25ms` / `0ms` | No | `11px` / `5.5px` | Breaks into its own pieces, which stay on the floor; a canister throws them wide | Explosion / stone shatter |
 | **Player Hit** | `50ms` | Red teeth on the screen edge facing the attacker | `12px` | Armor-segment shatter particles | Low-pass muffle (0.4s) + glass/shield crack |
 
 ---
