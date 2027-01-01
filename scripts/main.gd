@@ -6,6 +6,7 @@ const CAMERA_SMOOTHING_SPEED: float = 8.0
 
 @onready var _player: Player = $Player
 @onready var _camera: Camera2D = $Camera2D
+@onready var _director: AIDirector = $AIDirector
 
 
 func _ready() -> void:
@@ -27,7 +28,7 @@ func _process(_delta: float) -> void:
 		_camera.global_position = _player.global_position
 
 
-func _on_arena_generated(arena_data: Resource, _floor_index: int) -> void:
+func _on_arena_generated(arena_data: Resource, floor_index: int) -> void:
 	var data := arena_data as ArenaData
 	if data == null:
 		return
@@ -40,3 +41,5 @@ func _on_arena_generated(arena_data: Resource, _floor_index: int) -> void:
 
 	_player.global_position = data.player_spawn_point
 	_player.velocity = Vector2.ZERO
+
+	_director.configure_for_floor(data, floor_index, RunState.make_stream_rng(AIDirector.DIRECTOR_RNG_SALT, floor_index))

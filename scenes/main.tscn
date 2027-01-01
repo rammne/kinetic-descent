@@ -1,10 +1,11 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/arena/procedural_arena.tscn" id="2_arena"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/touch_controls.tscn" id="5_touch"]
+[ext_resource type="Script" path="res://scripts/director/ai_director.gd" id="6_director"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 3
@@ -22,6 +23,9 @@ environment = SubResource("Environment_main")
 
 [node name="Player" parent="." instance=ExtResource("3_player")]
 position = Vector2(896, 576)
+
+[node name="AIDirector" type="Node" parent="."]
+script = ExtResource("6_director")
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(896, 576)
