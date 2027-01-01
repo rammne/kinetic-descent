@@ -9,7 +9,7 @@ const SAVE_PATH: String = "user://leaderboard.json"
 const MODE_ENDLESS: StringName = &"endless"
 const MODE_DAILY: StringName = &"daily"
 const MAX_ENTRIES: int = 50
-const INT_FIELDS: Array[String] = ["score", "floor", "kills", "best_parry_streak", "seed"]
+const INT_FIELDS: Array[String] = ["score", "floor", "kills", "best_reload_streak", "seed"]
 
 ## Tests point this at a scratch file.
 var save_path: String = SAVE_PATH

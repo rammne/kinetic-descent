@@ -55,9 +55,9 @@ func _refresh() -> void:
 	_title.text = "NEW BEST" if _rank == 1 else "RUN OVER"
 	_score.text = str(_summary["score"])
 	var rank_text: String = "RANK #%d" % _rank if _rank > 0 else "UNRANKED"
-	_details.text = "%s   %s\nFLOOR %d     KILLS %d     PARRY STREAK %d     %d:%02d" % [
+	_details.text = "%s   %s\nFLOOR %d     KILLS %d     RELOAD STREAK %d     %d:%02d" % [
 		"DAILY" if _summary["daily"] else "ENDLESS", rank_text,
-		_summary["floor"], _summary["kills"], _summary["best_parry_streak"],
+		_summary["floor"], _summary["kills"], _summary["best_reload_streak"],
 		int(_summary["duration"]) / 60, int(_summary["duration"]) % 60,
 	]
 

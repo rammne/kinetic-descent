@@ -102,21 +102,28 @@ func test_score_formula() -> void:
 	RunState.floor_index = 3
 	EventBus.enemy_died.emit(null, &"swarmer", Vector2.ZERO, 10)
 	check_eq(RunState.score, 30, "swarmer 10 x 2.0 x 1.5")
-	EventBus.parry_landed.emit(Vector2.ZERO, Vector2.RIGHT, null)
-	check_eq(RunState.score, 180, "parry +100 x 1.5")
 	EventBus.active_reload_triggered.emit(&"hit")
 	EventBus.active_reload_triggered.emit(&"normal")
-	check_eq(RunState.score, 230, "only a sweet-spot reload gives +50")
+	check_eq(RunState.score, 80, "only a sweet-spot reload gives +50")
 	EventBus.objective_completed.emit(&"charge_beacon")
-	check_eq(RunState.score, 980, "objective +500 x 1.5")
+	check_eq(RunState.score, 830, "objective +500 x 1.5")
+
+
+func test_reload_streak_counts_hits_in_a_row() -> void:
+	var score := ScoreSystem.new()
+	add_child(score)
+	for result: StringName in [&"hit", &"hit", &"normal", &"hit"]:
+		EventBus.active_reload_triggered.emit(result)
+	check_eq(score.reload_streak, 1, "a normal reload ends the streak")
+	check_eq(score.build_summary()["best_reload_streak"], 2, "the best streak is kept")
 
 
 func test_leaderboard_sorts_persists_and_ranks() -> void:
 	_use_scratch_leaderboard()
 	for points: int in [100, 300, 200]:
-		LeaderboardService.submit_score(&"endless", {"score": points, "floor": 1, "kills": 2, "best_parry_streak": 0, "seed": 9})
+		LeaderboardService.submit_score(&"endless", {"score": points, "floor": 1, "kills": 2, "best_reload_streak": 0, "seed": 9})
 	await wait_physics(2)
-	LeaderboardService.submit_score(&"endless", {"score": 250, "floor": 2, "kills": 5, "best_parry_streak": 1, "seed": 9})
+	LeaderboardService.submit_score(&"endless", {"score": 250, "floor": 2, "kills": 5, "best_reload_streak": 1, "seed": 9})
 	var submitted: Array = await LeaderboardService.score_submitted
 	check_eq(submitted[1]["rank"], 2, "rank reported")
 	var entries: Array[Dictionary] = await _fetch(&"endless")
@@ -127,9 +134,9 @@ func test_leaderboard_sorts_persists_and_ranks() -> void:
 
 func test_daily_board_only_shows_today() -> void:
 	_use_scratch_leaderboard()
-	LeaderboardService.submit_score(&"daily", {"score": 900, "floor": 1, "kills": 0, "best_parry_streak": 0, "seed": 20200101})
+	LeaderboardService.submit_score(&"daily", {"score": 900, "floor": 1, "kills": 0, "best_reload_streak": 0, "seed": 20200101})
 	await LeaderboardService.score_submitted
-	LeaderboardService.submit_score(&"daily", {"score": 50, "floor": 1, "kills": 0, "best_parry_streak": 0, "seed": RunState.get_daily_seed_from_utc()})
+	LeaderboardService.submit_score(&"daily", {"score": 50, "floor": 1, "kills": 0, "best_reload_streak": 0, "seed": RunState.get_daily_seed_from_utc()})
 	var submitted: Array = await LeaderboardService.score_submitted
 	check_eq(submitted[1]["rank"], 1, "old days do not push today's rank down")
 	check_eq((await _fetch(&"daily")).size(), 1, "only today's seed is listed")
