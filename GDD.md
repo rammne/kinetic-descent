@@ -79,6 +79,8 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 - **Breaking a surround**: Land the reload, then run through the gap. With a nearly full magazine, press Reload early to bring the next sweet spot forward.
 
 ### 4.3 Active Reload
+- **Streak**: Every sweet-spot reload in a row raises the streak. Each step from the second hit to the fifth adds `+15%` damage to Overcharged Rounds (up to `+60%`) and `+15px` to the Shockwave's reach and push (up to `210px` / `190px`). A miss ends the streak, and so does letting a reload finish by itself. Taking damage does not.
+- **Streak display**: `x2` and up sits beside the magazine bar, turns white at the cap and flashes crimson when lost.
 - Triggered automatically on empty mag or manually via Reload button.
 - **One place to look**: A magazine bar sits just under the ship on every device and turns into the reload bar when the gun runs dry. One pip per round; the last 25% stand taller and turn orange, then crimson, with a number. A marker sweeps the reload bar over `1.1s`, and the sweet spot swells white while a press will land. It is drawn `1.3x` larger on touch. The mouse crosshair only repeats the ammo color.
 - **Timing cue**: A tick (and a short vibration on touch, with a menu toggle) plays `0.1s` before the sweet spot, so a reaction to it lands inside.
@@ -212,8 +214,8 @@ Because the game uses **minimalist geometric shapes**, *game feel* is a first-cl
 |---|---|---|---|---|---|
 | **Bullet Hit** | `0ms` | No | `1px` micro | Contact star + sparks + body squash + 50ms white hit-flash shader | Crisp percussive tick |
 | **Swarmer Kill** | `0ms` | No | `2px` | The body breaks apart along the killing shot, and the pieces stay on the floor | Pitch-escalating chime (scales with combo) |
-| **Active Reload Hit** | `20ms` | Subtle cyan flash | `3px` | Zoom punch (`1.0 → 1.03`) | Sharp metallic *clack-zing!* |
-| **Reload Shockwave** | `28–50ms`, by enemies hit | No | `5–9px` | White ring out to its full reach with a cyan inner ring, contact stars and squashed bodies | Low thump under the reload sound |
+| **Active Reload Hit** | `20ms` | Subtle cyan flash | `3px` | Zoom punch (`1.0 → 1.03`) | Sharp metallic *clack-zing!*, rising in pitch with the streak |
+| **Reload Shockwave** | `28–50ms`, by enemies hit | Two held poses on reaching a x5 streak | `5–9px` | White ring out to its full reach with a cyan inner ring, contact stars and squashed bodies | Low thump under the reload sound |
 | **Last 5 Rounds** | — | — | — | Ammo pips under the ship stand taller, orange then crimson, with a count | Tick rising in pitch, low clunk when dry |
 | **Elite / Special Kill** | `40ms` | One held pose in the Special's color | `7px` | Geometric shatter + lingering floor scar | Deep synth crunch + Overdrive swell |
 | **Player Hit** | `50ms` | Red teeth on the screen edge facing the attacker | `12px` | Armor-segment shatter particles | Low-pass muffle (0.4s) + glass/shield crack |
