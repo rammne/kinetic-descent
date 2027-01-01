@@ -45,6 +45,9 @@ const COLOR_JAM: Color = Color(1.0, 0.117647, 0.337255, 1.0)     # #FF1E56
 
 var _ready_done: bool = false
 var _touch_visible: bool = false
+## After death every tap belongs to the results screen.
+var _run_over: bool = false
+var _show_on_restart: bool = false
 var _player: Node = null
 var _last_viewport_size: Vector2 = Vector2.ZERO
 
@@ -135,6 +138,8 @@ func _connect_signals() -> void:
 		EventBus.reload_progress_changed.connect(_on_reload_progress_changed)
 	if not EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
 		EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
+	if not EventBus.player_died.is_connected(_on_player_died):
+		EventBus.player_died.connect(_on_player_died)
 	if not EventBus.run_started.is_connected(_on_run_started):
 		EventBus.run_started.connect(_on_run_started)
 
@@ -148,6 +153,8 @@ func _disconnect_signals() -> void:
 		EventBus.reload_progress_changed.disconnect(_on_reload_progress_changed)
 	if EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
 		EventBus.active_reload_triggered.disconnect(_on_active_reload_triggered)
+	if EventBus.player_died.is_connected(_on_player_died):
+		EventBus.player_died.disconnect(_on_player_died)
 	if EventBus.run_started.is_connected(_on_run_started):
 		EventBus.run_started.disconnect(_on_run_started)
 
@@ -365,6 +372,8 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	TouchInput.track(event)
+	if _run_over:
+		return
 	if event is InputEventScreenTouch:
 		var touch_ev := event as InputEventScreenTouch
 		if not _touch_visible:
@@ -656,7 +665,16 @@ func _on_active_reload_triggered(result: StringName) -> void:
 	_request_redraw()
 
 
+func _on_player_died() -> void:
+	_show_on_restart = _touch_visible
+	_run_over = true
+	set_touch_visible(false)
+
+
 func _on_run_started(_run_seed: int, _is_daily: bool) -> void:
+	if _run_over:
+		_run_over = false
+		set_touch_visible(_show_on_restart)
 	_dash_flash_timer = 0.0
 	_reload_flash_timer = 0.0
 	_is_reloading = false
