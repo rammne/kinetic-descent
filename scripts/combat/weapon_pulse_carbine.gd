@@ -3,6 +3,8 @@ extends Node2D
 ## Pulse Carbine with Active Reload state machine, Overcharged rounds,
 ## diegetic overhead arc, and lightweight muzzle flash (Issue #06).
 
+signal fired
+
 enum ReloadState {
 	READY,
 	RELOADING,
@@ -135,11 +137,13 @@ func _setup_visuals() -> void:
 	_muzzle_flash.z_index = 15
 	_muzzle_flash.top_level = true
 	_muzzle_flash.polygon = PackedVector2Array([
-		Vector2(0, -5),
-		Vector2(14, -2),
-		Vector2(18, 0),
-		Vector2(14, 2),
-		Vector2(0, 5),
+		Vector2(-2, -3),
+		Vector2(5, -12),
+		Vector2(8, -4),
+		Vector2(26, 0),
+		Vector2(8, 3),
+		Vector2(3, 9),
+		Vector2(-2, 3),
 	])
 	_muzzle_flash.color = MUZZLE_FLASH_NORMAL_COLOR
 	add_child(_muzzle_flash)
@@ -248,8 +252,6 @@ func _update_visuals(delta: float) -> void:
 		_muzzle_flash_timer = maxf(_muzzle_flash_timer - delta, 0.0)
 		if _muzzle_flash_timer <= 0.0:
 			_muzzle_flash.visible = false
-		else:
-			_muzzle_flash.modulate.a = clampf(_muzzle_flash_timer / MUZZLE_FLASH_DURATION, 0.0, 1.0)
 
 
 func _sync_arc_transform() -> void:
@@ -272,7 +274,10 @@ func _trigger_muzzle_flash(spawn_pos: Vector2, shot_dir: Vector2) -> void:
 	_muzzle_flash.global_rotation = shot_dir.angle()
 	var overcharged: bool = is_overcharged()
 	_muzzle_flash.color = MUZZLE_FLASH_OVERCHARGED_COLOR if overcharged else MUZZLE_FLASH_NORMAL_COLOR
-	_muzzle_flash.scale = Vector2(1.25, 1.25) if overcharged else Vector2.ONE
+	# Mirrored and resized every shot so rapid fire never looks like one repeated sprite.
+	# Uses the global RNG: `_rng` drives seeded bullet spread and must not be disturbed.
+	var size: float = randf_range(0.75, 1.15) * (1.3 if overcharged else 1.0)
+	_muzzle_flash.scale = Vector2(size, size if randf() < 0.5 else -size)
 	_muzzle_flash.modulate.a = 1.0
 	_muzzle_flash.visible = true
 	_muzzle_flash_timer = MUZZLE_FLASH_DURATION
@@ -358,6 +363,7 @@ func try_fire() -> bool:
 	_current_ammo -= 1
 	_fire_cooldown = 1.0 / maxf(get_effective_fire_rate(), 0.001)
 	_trigger_muzzle_flash(spawn_pos, shot_dir)
+	fired.emit()
 	EventBus.ammo_changed.emit(_current_ammo, mag_size, is_overcharged())
 
 	if _current_ammo <= 0:
