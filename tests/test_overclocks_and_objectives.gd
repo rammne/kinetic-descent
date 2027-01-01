@@ -43,20 +43,26 @@ func test_new_run_clears_overclocks() -> void:
 
 func test_shrapnel_burst() -> void:
 	spawn_player()
-	var swarmer := _frozen_enemy(SWARMER, Vector2(200, 0))
-	var special := _frozen_enemy(BULWARK, Vector2(300, 0))
+	var victim := _frozen_enemy(SWARMER, Vector2(200, 0))
+	var behind := _frozen_enemy(SWARMER, Vector2(280, 0))
+	var in_front := _frozen_enemy(SWARMER, Vector2(120, 0))
 	await wait_physics(2)
 	_equip([ShrapnelBurst.new()])
-	swarmer.take_damage(9999.0, Vector2.RIGHT)
-	await wait_physics(1)
-	check_eq(get_tree().get_node_count_in_group(Projectile.GROUP_NAME), 0, "a Swarmer does not burst")
-	special.take_damage(9999.0, Vector2.RIGHT)
-	await wait_physics(1)
-	var shards: Array[Node] = get_tree().get_nodes_in_group(Projectile.GROUP_NAME)
-	check_eq(shards.size(), 5, "five shards")
-	for shard: Projectile in shards:
-		check(absf(shard.direction.angle()) <= deg_to_rad(45.1), "shard inside the 90 degree cone")
-		check_eq(shard.pierce_remaining, 3, "shard pierces")
+	victim.take_damage(9999.0, Vector2.RIGHT)
+	await wait_seconds(0.15)
+	check_near(behind.current_hp, 260.0, "pieces hit the enemy behind")
+	check_near(in_front.current_hp, 280.0, "but not the one in front")
+
+
+func test_shrapnel_topples_a_line() -> void:
+	spawn_player()
+	for i: int in 5:
+		_frozen_enemy(SWARMER, Vector2(150 + i * 80, 0)).current_hp = 18.0
+	await wait_physics(2)
+	_equip([ShrapnelBurst.new()])
+	(get_tree().get_first_node_in_group(EnemyBase.GROUP_NAME) as EnemyBase).take_damage(9999.0, Vector2.RIGHT)
+	await wait_seconds(0.6)
+	check_eq(get_tree().get_node_count_in_group(EnemyBase.GROUP_NAME), 0, "each kill throws pieces into the next")
 
 
 func test_overcharged_shots_prime_volatile_shells() -> void:
@@ -73,17 +79,24 @@ func test_overcharged_shots_prime_volatile_shells() -> void:
 func test_cryo_vent() -> void:
 	spawn_player()
 	var near := _frozen_enemy(SWARMER, Vector2(100, 0))
-	var neighbor := _frozen_enemy(SWARMER, Vector2(150, 0))
-	var far := _frozen_enemy(SWARMER, Vector2(300, 0))
+	var neighbor := _frozen_enemy(SWARMER, Vector2(180, 0))
+	var far := _frozen_enemy(SWARMER, Vector2(400, 0))
 	await wait_physics(2)
 	_equip([CryoVent.new()])
 	EventBus.active_reload_triggered.emit(&"miss")
 	check_near(near.freeze_timer, 0.0, "a miss does nothing")
 	EventBus.active_reload_triggered.emit(&"hit")
 	check(near.freeze_timer > 2.0 and near.stun_timer > 2.0, "near enemy frozen")
-	check_near(far.freeze_timer, 0.0, "enemy outside 160px untouched")
+	check_near(neighbor.freeze_timer, 0.0, "enemy outside 170px untouched")
+	var shot := spawn("res://scenes/combat/projectile.tscn", Vector2(40, 0)) as Projectile
+	shot.initialize(Vector2.RIGHT, Projectile.OwnerFaction.PLAYER, 950.0, 20.0)
+	await wait_seconds(0.15)
+	check_near(near.current_hp, 250.0, "shots deal 50% more to a frozen enemy")
 	near.take_damage(9999.0)
-	check_near(neighbor.current_hp, 250.0, "shatter deals 30 to neighbors")
+	await wait_seconds(0.15)
+	check_near(neighbor.current_hp, 260.0, "shatter deals 20 to neighbors")
+	check(neighbor.freeze_timer > 0.0, "and freezes them, so the chain can go on")
+	check_near(far.freeze_timer, 0.0, "but not enemies out of reach")
 
 
 func test_chain_arc() -> void:
@@ -126,21 +139,98 @@ func test_volatile_shells_chain() -> void:
 	check(unprimed.current_hp < 280.0 and not unprimed.is_dead, "bystander only takes blast damage")
 
 
-func test_shock_mark() -> void:
+func test_live_wire() -> void:
 	spawn_player()
-	var bulwark := _frozen_enemy(BULWARK, Vector2(70, 0), 1.0) as Bulwark
-	var far := _frozen_enemy(SWARMER, Vector2(0, 300))
-	bulwark.facing = Vector2.LEFT
+	var wired: Array[EnemyBase] = []
+	for x: int in [60, 110, 160]:
+		wired.append(_frozen_enemy(SWARMER, Vector2(x, 0)))
+	var bulwark := _frozen_enemy(BULWARK, Vector2(0, 150), 1.0) as Bulwark
+	bulwark.facing = Vector2.UP
+	var unwired := _frozen_enemy(SWARMER, Vector2(260, 0))
 	await wait_physics(2)
-	_equip([ShockMark.new()])
+	_equip([LiveWire.new()])
 	EventBus.active_reload_triggered.emit(&"hit")
-	check(bulwark.shock_mark_timer > 0.0, "a landed reload marks a nearby enemy")
-	check_near(far.shock_mark_timer, 0.0, "but not a distant one")
-	var shot := spawn("res://scenes/combat/projectile.tscn", Vector2(-60, 0)) as Projectile
+	check(wired[0].wired_timer > 0.0 and is_zero_approx(unwired.wired_timer), "a landed reload wires nearby enemies")
+	var shot := spawn("res://scenes/combat/projectile.tscn", Vector2(20, 0)) as Projectile
 	shot.initialize(Vector2.RIGHT, Projectile.OwnerFaction.PLAYER, 950.0, 18.0)
+	await wait_seconds(0.4)
+	check_near(wired[0].current_hp, 262.0, "the shot itself")
+	check_near(wired[1].current_hp, 271.0, "current reaches the next")
+	check_near(wired[2].current_hp, 271.0, "and runs on")
+	check_near(bulwark.max_hp - bulwark.current_hp, 9.0, "through a Bulwark's armor too")
+	check_near(unwired.current_hp, 280.0, "unwired enemies are spared")
+
+
+func test_fusion_forms_once_both_parts_are_owned() -> void:
+	spawn_player()
+	var formed: Array = []
+	var listen := func(fusion: Dictionary, _at: Vector2) -> void: formed.append(fusion["id"])
+	EventBus.overclock_fused.connect(listen)
+	_equip([ChainArc.new()])
+	check(not OverclockFusion.is_active(&"firestorm") and formed.is_empty(), "one part is not enough")
+	_equip([Wildfire.new(), Wildfire.new()])
+	check(OverclockFusion.is_active(&"firestorm"), "both parts fuse")
+	check_eq(formed, [&"firestorm"], "announced once, not again on upgrades")
+	EventBus.overclock_fused.disconnect(listen)
+	var covered: Dictionary = {}
+	for fusion: Dictionary in OverclockFusion.ALL:
+		for part: StringName in fusion["parts"]:
+			covered[part] = true
+	for mod: OverclockResource in OverclockDB.create_all():
+		check(covered.erase(mod.id), "%s belongs to a fusion" % mod.display_name)
+	check(covered.is_empty(), "fusions only name real Overclocks")
+
+
+func test_chain_arc_fusions() -> void:
+	var player := spawn_player(Vector2(-400, 0))
+	var victim := _frozen_enemy(SWARMER, Vector2.ZERO)
+	var target := _frozen_enemy(SWARMER, Vector2(60, 0))
+	await wait_physics(2)
+	_equip([ChainArc.new(), Wildfire.new(), LiveWire.new()])
+	player.set_overdrive(3.0)
+	victim.take_damage(9999.0)
+	await wait_seconds(0.1)
+	check(target.burn_timer > 0.0, "Firestorm: the arc ignites")
+	check(target.wired_timer > 0.0, "Power Grid: the arc wires")
+
+
+func test_hailstorm_and_solar_well() -> void:
+	spawn_player()
+	var crowd: Array[EnemyBase] = [_frozen_enemy(SWARMER, Vector2(190, 0)), _frozen_enemy(SWARMER, Vector2(200, 30))]
+	await wait_physics(2)
+	_equip([CryoVent.new(), Thunderclap.new(), Singularity.new(), Wildfire.new()])
+	for i: int in 12:
+		EventBus.enemy_died.emit(null, &"swarmer", Vector2.ZERO, 10)
 	await wait_seconds(0.3)
-	check_near(bulwark.current_hp, 175.0, "marked shot crits through frontal armor")
-	check_near(bulwark.shock_mark_timer, 0.0, "mark is spent")
+	check(crowd[0].freeze_timer > 0.0, "Hailstorm: lightning freezes")
+	check_near(crowd[0].burn_timer, 0.0, "not burning yet")
+	for i: int in 5:
+		EventBus.active_reload_triggered.emit(&"hit")
+	await wait_seconds(0.8)
+	check(crowd[0].burn_timer > 0.0 and crowd[1].burn_timer > 0.0, "Solar Well: the burst ignites")
+
+
+func test_buzzsaw_and_cluster_rounds() -> void:
+	spawn_player(Vector2(-400, 0))
+	var victim := _frozen_enemy(SWARMER, Vector2.ZERO)
+	var distant := _frozen_enemy(SWARMER, Vector2(200, 0))
+	await wait_physics(2)
+	_equip([ShrapnelBurst.new(), KineticOverclock.new()])
+	victim.take_damage(9999.0, Vector2.RIGHT)
+	await wait_seconds(0.15)
+	check_near(distant.current_hp, 250.0, "Buzzsaw: further and harder")
+	RunState.active_overclocks.clear()
+	_equip([SplitterRounds.new(), VolatileShells.new()])
+	var hunted := _frozen_enemy(SWARMER, Vector2(0, 400))
+	hunted.current_hp = 5.0
+	var bystander := _frozen_enemy(SWARMER, Vector2(50, 400))
+	await wait_physics(2)
+	var split := spawn("res://scenes/combat/projectile.tscn", Vector2(-60, 400)) as Projectile
+	split.initialize(Vector2.RIGHT, Projectile.OwnerFaction.PLAYER, 950.0, 18.0)
+	split.split_generation = 1
+	await wait_seconds(0.25)
+	check(not is_instance_valid(hunted), "split shot kills")
+	check_near(bystander.current_hp, 245.0, "Cluster Rounds: a split kill explodes")
 
 
 func test_drafting_an_owned_overclock_upgrades_it() -> void:
