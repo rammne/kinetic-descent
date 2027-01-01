@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Kinetic Descent"
 config/description="2D Top-Down Mobile Horde-Action / Arcade Roguelite"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 boot_splash/bg_color=Color(0.0509804, 0.0627451, 0.0901961, 1)
 
