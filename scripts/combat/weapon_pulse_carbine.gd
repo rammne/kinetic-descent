@@ -308,13 +308,6 @@ func request_tap_reload() -> void:
 		_active_reload_attempted = true
 
 
-## A dodge inside the sweet spot also lands the Active Reload. Dodging is how the player stays
-## alive, so a dodge at any other moment leaves the reload and its chance untouched.
-func request_dodge_reload() -> void:
-	if can_attempt_active_reload() and _is_in_sweet_spot():
-		request_reload()
-
-
 func can_attempt_active_reload() -> bool:
 	return _reload_state == ReloadState.RELOADING and not _active_reload_attempted
 

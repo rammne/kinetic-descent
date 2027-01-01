@@ -951,57 +951,6 @@ def synth_player_hit(seed: int, var_idx: int) -> Tuple[List[float], List[float]]
     return master_stereo(L, R, target_peak_dbfs=-0.8, attack_guard_ms=0.2, tail_fade_ms=70.0, limiter_drive=1.38)
 
 
-def synth_dash(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Agile kinetic blink / jet-whip: crisp launch + bright Doppler wind-slice."""
-    rng = random.Random(seed)
-    dur = 0.21
-    n = int(dur * SR)
-    L, R = new_stereo(n)
-    det = rng.uniform(0.95, 1.05)
-
-    # 1) Crisp kinetic launch impulse + micro blink transient
-    imp = exp_pitch_drop(int(0.055 * SR), 320.0 * det, 96.0 * det, 0.011, 0.020, 0.2, sat_drive=1.7)
-    mix_mono(L, R, imp, gain=0.48, pan=0.0)
-    tk_n = int(0.016 * SR)
-    tk_hp = Biquad()
-    tk_hp.set_highpass(3200.0, 0.9)
-    tk = tk_hp.process_buffer(white_noise(tk_n, rng))
-    for i in range(tk_n):
-        tk[i] *= math.exp(-(i / SR) * 280.0)
-    mix_mono(L, R, tk, gain=0.68, pan=0.0)
-
-    # 2) Bright fast Doppler air-whip (850 -> 5200 -> 1300 Hz)
-    def doppler(u: float) -> float:
-        if u < 0.34:
-            return exp_lerp(850.0 * det, 5200.0 * det, u / 0.34)
-        return exp_lerp(5200.0 * det, 1300.0 * det, (u - 0.34) / 0.66)
-
-    n_l = [0.45 * p + 0.55 * w for p, w in zip(pink_noise(n, rng), white_noise(n, rng))]
-    n_r = [0.45 * p + 0.55 * w for p, w in zip(pink_noise(n, rng), white_noise(n, rng))]
-    wh_l = sweep_filter(n_l, "bandpass", doppler, q=2.1, block=16)
-    wh_r = sweep_filter(n_r, "bandpass", lambda u: doppler(clamp(u * 1.03, 0.0, 1.0)), q=2.1, block=16)
-    for i in range(n):
-        u = i / max(1, n - 1)
-        env = math.sin((u ** 0.65) * math.pi)
-        wh_l[i] *= env * (math.cos(u * math.pi * 0.5) * 0.4 + 0.6)
-        wh_r[i] *= env * (math.sin(u * math.pi * 0.5) * 0.4 + 0.6)
-    mix_stereo(L, R, wh_l, wh_r, gain=1.35)
-
-    # 3) Whispered cyan harmonic whoosh (D5 -> A5)
-    phase = 0.0
-    whoosh = [0.0] * n
-    for i in range(n):
-        u = i / max(1, n - 1)
-        f = exp_lerp(D5 * det, A5 * det, u ** 0.82)
-        phase += TWO_PI * f / SR
-        whoosh[i] = math.sin(phase + 0.45 * math.sin(phase * 2.0)) * math.sin((u ** 0.72) * math.pi) * math.exp(-u * 1.2)
-    mix_mono(L, R, whoosh, gain=0.16, pan=0.0)
-
-    L, R = apply_eq_stereo(L, R, [("highshelf", 3200.0, 0.85, 3.0), ("lowshelf", 180.0, 0.9, -2.5)])
-    L, R = apply_arena_room(L, R, mix=0.09, damp=0.36)
-    return master_stereo(L, R, target_peak_dbfs=-2.0, attack_guard_ms=0.25, tail_fade_ms=42.0, limiter_drive=1.22)
-
-
 def synth_bullet_hit(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
     """Ultra-tight, meaty kinetic hitmarker thwack with razor carapace snap."""
     rng = random.Random(seed)
@@ -1300,7 +1249,6 @@ MANIFEST: List[Tuple[str, Callable[[int, int], Tuple[List[float], List[float]]],
     ("kill_chime",    synth_kill_chime,    3, 5001),
     ("special_kill",  synth_special_kill,  2, 6001),
     ("player_hit",    synth_player_hit,    2, 7001),
-    ("dash",          synth_dash,          3, 9001),
     ("bullet_hit",    synth_bullet_hit,    3, 10001),
     ("explosion",     synth_explosion,     3, 11001),
     ("cover_shatter", synth_cover_shatter, 2, 12001),
@@ -1432,7 +1380,6 @@ def build_audition_reel(reel_path: Path, samples_by_id: dict) -> None:
         "kill_chime",
         "special_kill",
         "player_hit",
-        "dash",
         "bullet_hit",
         "explosion",
         "cover_shatter",

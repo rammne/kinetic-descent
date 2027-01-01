@@ -2,13 +2,12 @@ class_name TouchControls
 extends CanvasLayer
 ## Mobile touch controls for Kinetic Descent (Issue #09). The left floating joystick moves
 ## the ship. Attack fires while held and aims when dragged, so the ship can shoot one way while
-## moving another. Without a drag the ship faces where it moves. Dodge and Reload are buttons, and
-## the controls hide on desktop input.
+## moving another. Without a drag the ship faces where it moves. Reload is a button, and the
+## controls hide on desktop input.
 
 const PLAYER_GROUP: StringName = &"player"
 
 const BTN_ATTACK: StringName = &"attack"
-const BTN_DODGE: StringName = &"dodge"
 const BTN_RELOAD: StringName = &"reload"
 
 const REF_VIEWPORT: Vector2 = Vector2(1280.0, 720.0)
@@ -19,7 +18,6 @@ const MOVE_STICK_RADIUS_BASE: float = 78.0
 ## Share of the Attack radius a thumb must slide before it aims, so a plain press never turns.
 const ATTACK_AIM_DEADZONE: float = 0.22
 const ATTACK_RADIUS_BASE: float = 74.0
-const DODGE_RADIUS_BASE: float = 66.0
 ## About 9 mm across on a phone, the usual minimum for a comfortable tap.
 const RELOAD_RADIUS_BASE: float = 50.0
 const HIT_PADDING_BASE: float = 6.0
@@ -86,7 +84,6 @@ var _reload_progress: float = 0.0
 var _sweet_spot_start: float = 0.38
 var _sweet_spot_end: float = 0.56
 
-var _last_dash_cd: float = -1.0
 
 @onready var _touch_root: Control = get_node_or_null("TouchRoot") as Control
 @onready var _draw_overlay: Control = get_node_or_null("TouchRoot/DrawOverlay") as Control
@@ -174,23 +171,19 @@ func _update_layout() -> void:
 	_move_rest_center = Vector2(170.0 * s, vp_size.y - 175.0 * s)
 
 	var attack_r: float = ATTACK_RADIUS_BASE * s
-	var dodge_r: float = DODGE_RADIUS_BASE * s
 	var reload_r: float = RELOAD_RADIUS_BASE * s
 	var hit_pad: float = HIT_PADDING_BASE * s
 
 	_button_centers = {
 		BTN_ATTACK: Vector2(vp_size.x - 135.0 * s, vp_size.y - 135.0 * s),
-		BTN_DODGE: Vector2(vp_size.x - 305.0 * s, vp_size.y - 112.0 * s),
 		BTN_RELOAD: Vector2(vp_size.x - 110.0 * s, vp_size.y - 300.0 * s),
 	}
 	_button_radii = {
 		BTN_ATTACK: attack_r,
-		BTN_DODGE: dodge_r,
 		BTN_RELOAD: reload_r,
 	}
 	_button_hit_radii = {
 		BTN_ATTACK: attack_r + hit_pad,
-		BTN_DODGE: dodge_r + hit_pad,
 		BTN_RELOAD: reload_r + hit_pad,
 	}
 
@@ -323,11 +316,6 @@ func _process(delta: float) -> void:
 		needs_redraw = true
 	elif _pulse_phase != 0.0:
 		_pulse_phase = 0.0
-		needs_redraw = true
-
-	var dash_cd: float = _get_player_dash_cooldown_remaining()
-	if not is_equal_approx(dash_cd, _last_dash_cd):
-		_last_dash_cd = dash_cd
 		needs_redraw = true
 
 	if needs_redraw:
@@ -485,7 +473,7 @@ func _is_touch_claimed(finger_id: int) -> bool:
 func _hit_test_button(pos: Vector2) -> StringName:
 	var best_btn: StringName = &""
 	var best_dist_sq: float = INF
-	for btn_id in [BTN_DODGE, BTN_RELOAD]:
+	for btn_id in [BTN_RELOAD]:
 		var center: Vector2 = _button_centers.get(btn_id, Vector2.ZERO) as Vector2
 		var hit_r: float = float(_button_hit_radii.get(btn_id, 0.0))
 		var dist_sq: float = pos.distance_squared_to(center)
@@ -545,38 +533,9 @@ func _trigger_button(btn_id: StringName) -> void:
 		return
 
 	match btn_id:
-		BTN_DODGE:
-			if p.has_method("perform_dash"):
-				var dash_dir: Vector2 = _move_output if _move_output.length_squared() > 0.0001 else _get_player_aim_direction(p)
-				p.perform_dash(dash_dir)
 		BTN_RELOAD:
 			if p.has_method("request_reload"):
 				p.request_reload()
-
-
-func _get_player_aim_direction(p: Node) -> Vector2:
-	var aim_val: Variant = p.get("aim_direction")
-	if aim_val is Vector2:
-		var v := aim_val as Vector2
-		if v.length_squared() > 0.0001:
-			return v.normalized()
-	return Vector2.RIGHT
-
-
-func _get_player_dash_cooldown_remaining() -> float:
-	var p: Node = _resolve_player()
-	if p != null and p.has_method("get_dash_cooldown_remaining"):
-		return maxf(float(p.get_dash_cooldown_remaining()), 0.0)
-	return 0.0
-
-
-func _get_player_dash_cooldown_max() -> float:
-	var p: Node = _resolve_player()
-	if p != null:
-		var val: Variant = p.get("dash_cooldown")
-		if val is float or val is int:
-			return maxf(float(val), 0.001)
-	return 0.9
 
 
 func _on_ammo_changed(current: int, max_ammo: int, overcharged: bool) -> void:
@@ -633,7 +592,6 @@ func _on_overlay_draw() -> void:
 
 	_draw_move_stick()
 	_draw_attack_button()
-	_draw_dodge_button()
 	_draw_reload_button()
 
 
@@ -677,24 +635,6 @@ func _draw_attack_button() -> void:
 		var base: Vector2 = center + dir * (radius + 5.0 * _ui_scale)
 		var side: Vector2 = dir.orthogonal() * 20.0 * _ui_scale
 		c.draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), COLOR_WHITE)
-
-
-func _draw_dodge_button() -> void:
-	var center: Vector2 = _button_centers.get(BTN_DODGE, Vector2.ZERO) as Vector2
-	var radius: float = float(_button_radii.get(BTN_DODGE, DODGE_RADIUS_BASE * _ui_scale))
-	var cd_rem: float = _get_player_dash_cooldown_remaining()
-	var on_cd: bool = cd_rem > 0.001
-
-	var fill := Color(COLOR_SLATE, 0.40 if on_cd else 0.62)
-	var border := Color(COLOR_WHITE, 0.30) if on_cd else COLOR_WHITE
-	var label_col := Color(COLOR_WHITE, 0.45) if on_cd else COLOR_WHITE
-	if _button_touch_ids.has(BTN_DODGE):
-		fill = Color(COLOR_WHITE, 0.26)
-	elif not on_cd and is_reload_in_sweet_spot():
-		# Dodging right now also lands the Active Reload.
-		fill = Color(COLOR_CYAN, 0.42)
-		border = COLOR_CYAN
-	_draw_action_button(center, radius, fill, border, "DODGE", label_col, cd_rem, _get_player_dash_cooldown_max(), 0.0)
 
 
 func _draw_reload_button() -> void:

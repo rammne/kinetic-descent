@@ -36,8 +36,8 @@ func _on_run_ended(summary: Dictionary) -> void:
 	visible = true
 
 
-## Enter retries. RETRY is deliberately not focused: Space is also Dodge, and a player
-## still mashing it when they die would skip their own results.
+## Enter retries. RETRY is deliberately not focused: a focused button also takes Space, and a player
+## still mashing keys when they die would skip their own results.
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if visible and key.pressed and not key.echo and key.keycode in [KEY_ENTER, KEY_KP_ENTER]:

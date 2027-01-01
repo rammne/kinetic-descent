@@ -21,7 +21,6 @@ const SFX_MANIFEST: Dictionary = {
 	&"kill_chime": ["kill_chime_01.wav", "kill_chime_02.wav", "kill_chime_03.wav"],
 	&"special_kill": ["special_kill_01.wav", "special_kill_02.wav"],
 	&"player_hit": ["player_hit_01.wav", "player_hit_02.wav"],
-	&"dash": ["dash_01.wav", "dash_02.wav", "dash_03.wav"],
 	&"bullet_hit": ["bullet_hit_01.wav", "bullet_hit_02.wav", "bullet_hit_03.wav"],
 	&"explosion": ["explosion_01.wav", "explosion_02.wav", "explosion_03.wav"],
 	&"cover_shatter": ["cover_shatter_01.wav", "cover_shatter_02.wav"],
@@ -372,12 +371,29 @@ func trigger_projectile_splash(pos: Vector2, direction: Vector2, color: Color) -
 	_spawn_spark_burst(pos, -direction, 4, 130.0, 260.0, 0.14, color, 0.8, 8.0)
 
 
-## Generic explosion feedback for reflected orbs and Overclock detonations.
+## Generic explosion feedback for Overclock detonations.
 func trigger_blast(pos: Vector2, radius: float, color: Color) -> void:
 	trigger_screen_shake(5.0)
 	_spawn_ring(pos, 10.0, radius, 0.24, color, 5.0)
 	_spawn_triangle_shards(pos, 8, 150.0, 340.0, 0.28, color, 7.5)
 	play_sfx(&"explosion", _vfx_rng.randf_range(1.15, 1.3), -6.0)
+
+
+## The reload shockwave. The wave itself always shows its reach; the weight comes from
+## how many enemies it throws back.
+func trigger_reload_shockwave(pos: Vector2, radius: float, targets: Array[EnemyBase]) -> void:
+	_spawn_ring(pos, 16.0, radius, 0.2, COLOR_WHITE, 9.0)
+	_spawn_ring(pos, 10.0, radius * 0.8, 0.26, COLOR_CYAN, 4.0)
+	if targets.is_empty():
+		return
+	var weight: float = clampf(float(targets.size()) / 6.0, 0.2, 1.0)
+	trigger_hitstop(lerpf(25.0, 50.0, weight))
+	trigger_screen_shake(lerpf(4.0, 9.0, weight))
+	for enemy: EnemyBase in targets:
+		var push: Vector2 = pos.direction_to(enemy.global_position)
+		trigger_hit_flash(enemy, 0.1)
+		_spawn_burst(enemy.global_position - push * enemy.get_body_radius() * 1.2, push, 14.0, COLOR_WHITE)
+	play_sfx(&"explosion", 0.8, lerpf(-9.0, -4.0, weight))
 
 
 func trigger_cryo_nova(pos: Vector2, radius: float) -> void:
@@ -618,8 +634,6 @@ func _connect_events() -> void:
 		EventBus.player_damaged.connect(_on_player_damaged)
 	if not EventBus.player_died.is_connected(_on_player_died):
 		EventBus.player_died.connect(_on_player_died)
-	if not EventBus.dash_triggered.is_connected(_on_dash_triggered):
-		EventBus.dash_triggered.connect(_on_dash_triggered)
 	if not EventBus.cover_destroyed.is_connected(_on_cover_destroyed):
 		EventBus.cover_destroyed.connect(_on_cover_destroyed)
 	if not EventBus.hazard_detonated.is_connected(_on_hazard_detonated):
@@ -645,8 +659,6 @@ func _disconnect_events() -> void:
 		EventBus.player_damaged.disconnect(_on_player_damaged)
 	if EventBus.player_died.is_connected(_on_player_died):
 		EventBus.player_died.disconnect(_on_player_died)
-	if EventBus.dash_triggered.is_connected(_on_dash_triggered):
-		EventBus.dash_triggered.disconnect(_on_dash_triggered)
 	if EventBus.cover_destroyed.is_connected(_on_cover_destroyed):
 		EventBus.cover_destroyed.disconnect(_on_cover_destroyed)
 	if EventBus.hazard_detonated.is_connected(_on_hazard_detonated):
@@ -703,9 +715,6 @@ func _on_active_reload_triggered(result: StringName) -> void:
 			trigger_screen_flash(Color(0.0, 0.960784, 1.0, 0.14), 0.12)
 			trigger_screen_shake(3.0)
 			trigger_zoom_punch(1.03, 0.14)
-			var player: Node2D = _get_player_node()
-			if player != null:
-				_spawn_ring(player.global_position, 14.0, 74.0, 0.22, COLOR_CYAN, 3.5)
 			play_sfx(&"reload_hit", _vfx_rng.randf_range(0.99, 1.03), 0.0)
 		&"miss":
 			trigger_screen_shake(2.0, Vector2.DOWN)
@@ -775,12 +784,6 @@ func _on_player_died() -> void:
 	trigger_hitstop(110.0)
 	trigger_slow_motion(0.3, 450.0)
 	_shatter_silhouette(player, player.global_position, COLOR_WHITE, 3)
-
-
-func _on_dash_triggered(pos: Vector2, direction: Vector2) -> void:
-	trigger_screen_shake(1.8, -direction)
-	_spawn_spark_burst(pos, -direction, 6, 140.0, 280.0, 0.16, COLOR_CYAN, 0.75, 10.0)
-	play_sfx(&"dash", _vfx_rng.randf_range(0.96, 1.07), -2.5)
 
 
 func _on_cover_destroyed(pos: Vector2) -> void:

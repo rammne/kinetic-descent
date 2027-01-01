@@ -124,20 +124,21 @@ func test_volatile_shells_chain() -> void:
 	check(unprimed.current_hp < 280.0 and not unprimed.is_dead, "bystander only takes blast damage")
 
 
-func test_blink_strike() -> void:
-	var player := spawn_player()
+func test_shock_mark() -> void:
+	spawn_player()
 	var bulwark := _frozen_enemy(BULWARK, Vector2(70, 0), 1.0) as Bulwark
+	var far := _frozen_enemy(SWARMER, Vector2(0, 300))
 	bulwark.facing = Vector2.LEFT
 	await wait_physics(2)
-	_equip([BlinkStrike.new()])
-	player.perform_dash(Vector2.RIGHT)
-	await wait_seconds(0.25)
-	check(bulwark.blink_mark_timer > 0.0, "dashing through marks the enemy")
+	_equip([ShockMark.new()])
+	EventBus.active_reload_triggered.emit(&"hit")
+	check(bulwark.shock_mark_timer > 0.0, "a landed reload marks a nearby enemy")
+	check_near(far.shock_mark_timer, 0.0, "but not a distant one")
 	var shot := spawn("res://scenes/combat/projectile.tscn", Vector2(-60, 0)) as Projectile
 	shot.initialize(Vector2.RIGHT, Projectile.OwnerFaction.PLAYER, 950.0, 18.0)
 	await wait_seconds(0.3)
 	check_near(bulwark.current_hp, 175.0, "marked shot crits through frontal armor")
-	check_near(bulwark.blink_mark_timer, 0.0, "mark is spent")
+	check_near(bulwark.shock_mark_timer, 0.0, "mark is spent")
 
 
 func test_all_overclocks_together() -> void:
