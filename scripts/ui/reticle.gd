@@ -1,23 +1,34 @@
 class_name Reticle
 extends CanvasLayer
-## Ammo and Active Reload, drawn where the player is already looking: on the mouse cursor,
-## or around the ship when playing with touch. One tick per round, and a wide linear bar for
-## the reload, because a marker moving at constant speed along a line is easy to time.
+## Ammo and Active Reload in one fixed spot under the ship, on every device. The magazine
+## bar turns into the reload bar when the gun runs dry, so there is only one place to look.
+## With a mouse it also draws the crosshair, which only hints at low ammo by color.
 
 const LOW_AMMO_RATIO: float = 0.25
 const CRITICAL_ROUNDS: int = 3
-const RING_INNER: float = 19.0
-const RING_OUTER: float = 27.0
-const SHIP_RING_OFFSET: float = 15.0
-const TICK_FILL: float = 0.66
-
-const BAR_SIZE: Vector2 = Vector2(168.0, 16.0)
-const BAR_DROP: float = 56.0
+const SHIP_DROP: float = 54.0
 const SCREEN_MARGIN: float = 16.0
+## Phones show the same picture on a much smaller screen.
+const TOUCH_SCALE: float = 1.3
+
+## Thin while there is plenty of ammo, so it hardly covers enemies right below the ship.
+const AMMO_SIZE: Vector2 = Vector2(144.0, 5.0)
+const LOW_AMMO_HEIGHT: float = 15.0
+const PIP_FILL: float = 0.68
+
+const BAR_SIZE: Vector2 = Vector2(184.0, 17.0)
 const PLAYHEAD_WIDTH: float = 6.0
-const PLAYHEAD_OVERHANG: float = 9.0
+const PLAYHEAD_OVERHANG: float = 8.0
 const POP_DURATION: float = 0.1
 const RESULT_DURATION: float = 0.2
+
+## The cue comes this long before the sweet spot, so a press in reaction to it lands inside.
+const CUE_LEAD: float = 0.1
+const CUE_VIBRATION_MS: int = 35
+const JAM_VIBRATION_MS: int = 140
+
+const CROSSHAIR_INNER: float = 6.0
+const CROSSHAIR_OUTER: float = 15.0
 
 const INK: Color = Color(0.02, 0.027, 0.043)
 const TRACK: Color = Color(0.24, 0.28, 0.36)
@@ -31,6 +42,7 @@ var _player: Player = null
 var _touch_mode: bool = false
 var _reload_age: float = 0.0
 var _result_timer: float = 0.0
+var _cue_played: bool = false
 
 @onready var _canvas: Node2D = $Canvas
 
@@ -69,80 +81,106 @@ func _process(delta: float) -> void:
 	if not playing:
 		return
 	_reload_age = _reload_age + delta if _player.weapon.is_reloading() else 0.0
+	_update_cue(_player.weapon)
 	_result_timer = maxf(_result_timer - delta, 0.0)
 	_canvas.queue_redraw()
 
 
 func _on_active_reload_triggered(result: StringName) -> void:
 	_result_timer = RESULT_DURATION if result == &"hit" else 0.0
+	if result == &"miss":
+		_vibrate(JAM_VIBRATION_MS)
+
+
+## Sound and vibration just before the sweet spot, so it can be hit without watching the bar.
+func _update_cue(weapon: WeaponPulseCarbine) -> void:
+	if not weapon.is_reloading():
+		_cue_played = false
+		return
+	var cue_at: float = weapon.get_effective_sweet_spot().x - CUE_LEAD
+	if _cue_played or not weapon.can_attempt_active_reload() or weapon.get_reload_elapsed() < cue_at:
+		return
+	_cue_played = true
+	JuiceManager.play_sfx(&"ammo_low", 1.9, -3.0)
+	_vibrate(CUE_VIBRATION_MS)
+
+
+func _vibrate(duration_ms: int) -> void:
+	if _touch_mode and GameSettings.vibration_enabled:
+		Input.vibrate_handheld(duration_ms)
 
 
 func _on_draw() -> void:
 	if not is_instance_valid(_player):
 		return
 	var weapon: WeaponPulseCarbine = _player.weapon
-	var anchor: Vector2 = _canvas.get_viewport().get_mouse_position()
-	var ring_offset: float = 0.0
-	if _touch_mode:
-		anchor = _player.get_global_transform_with_canvas().origin
-		ring_offset = SHIP_RING_OFFSET
-	else:
-		_canvas.draw_rect(Rect2(anchor - Vector2(4, 4), Vector2(8, 8)), INK)
-		_canvas.draw_rect(Rect2(anchor - Vector2(2, 2), Vector2(4, 4)), WHITE)
-	_draw_ammo(weapon, anchor, ring_offset)
+	var ui_scale: float = TOUCH_SCALE if _touch_mode else 1.0
+	if not _touch_mode:
+		_draw_crosshair(weapon, _canvas.get_viewport().get_mouse_position())
+
+	# Drawn in a scaled space centered on the bar, so every size below stays in base units.
+	var ship: Vector2 = _player.get_global_transform_with_canvas().origin
+	_canvas.draw_set_transform(_place_bar(ship, ui_scale), 0.0, Vector2(ui_scale, ui_scale))
 	if weapon.is_reloading() or _result_timer > 0.0:
-		_draw_reload_bar(weapon, _place_bar(anchor, BAR_DROP + ring_offset))
+		_draw_reload_bar(weapon, Vector2.ZERO)
+	else:
+		_draw_ammo(weapon)
+	_canvas.draw_set_transform(Vector2.ZERO)
 
 
-## Below the cursor, or above it near the bottom edge. Always fully on screen.
-func _place_bar(anchor: Vector2, drop: float = BAR_DROP) -> Vector2:
+## Under the ship, or above it near the bottom edge. Always fully on screen.
+func _place_bar(ship: Vector2, ui_scale: float = 1.0) -> Vector2:
 	var view: Vector2 = _canvas.get_viewport_rect().size
-	var half: float = BAR_SIZE.x * 0.5 + SCREEN_MARGIN
-	var y: float = anchor.y + drop
-	if y > view.y - SCREEN_MARGIN - BAR_SIZE.y:
-		y = anchor.y - drop
-	return Vector2(clampf(anchor.x, half, view.x - half), y)
+	var half: Vector2 = BAR_SIZE * 0.5 * ui_scale + Vector2(SCREEN_MARGIN, SCREEN_MARGIN)
+	var y: float = ship.y + SHIP_DROP * ui_scale
+	if y > view.y - half.y:
+		y = ship.y - SHIP_DROP * ui_scale
+	return Vector2(clampf(ship.x, half.x, view.x - half.x), clampf(y, half.y, view.y - half.y))
 
 
-func _draw_ammo(weapon: WeaponPulseCarbine, at: Vector2, ring_offset: float) -> void:
+func _is_low(weapon: WeaponPulseCarbine) -> bool:
+	return weapon.get_ammo_ratio() <= LOW_AMMO_RATIO
+
+
+func _ammo_color(weapon: WeaponPulseCarbine) -> Color:
+	if weapon.is_overcharged():
+		return CYAN
+	if weapon.get_current_ammo() <= CRITICAL_ROUNDS:
+		return CRIMSON
+	return ORANGE if _is_low(weapon) else WHITE
+
+
+func _draw_crosshair(weapon: WeaponPulseCarbine, at: Vector2) -> void:
+	var color: Color = TRACK.lightened(0.35) if weapon.is_reloading() else _ammo_color(weapon)
+	for pass_color: Color in [INK, color]:
+		var grow: float = 2.5 if pass_color == INK else 0.0
+		for direction: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+			var from: Vector2 = at + direction * (CROSSHAIR_INNER - grow)
+			_canvas.draw_line(from, at + direction * (CROSSHAIR_OUTER + grow), pass_color, 3.0 + grow * 2.0)
+		_canvas.draw_rect(Rect2(at, Vector2.ZERO).grow(1.5 + grow), pass_color)
+
+
+func _draw_ammo(weapon: WeaponPulseCarbine) -> void:
 	var rounds: int = weapon.get_current_ammo()
 	var capacity: int = maxi(weapon.get_max_ammo(), 1)
-	var reloading: bool = weapon.is_reloading()
-	var low: bool = float(rounds) <= float(capacity) * LOW_AMMO_RATIO
-	var color: Color = WHITE
-	if weapon.is_overcharged():
-		color = CYAN
-	elif rounds <= CRITICAL_ROUNDS:
-		color = CRIMSON
-	elif low:
-		color = ORANGE
-
-	var inner: float = RING_INNER + ring_offset
-	var outer: float = RING_OUTER + ring_offset
-	_canvas.draw_arc(at, (inner + outer) * 0.5, 0.0, TAU, 48, INK, outer - inner + 5.0)
-	var step: float = TAU / float(capacity)
+	var low: bool = _is_low(weapon)
+	var color: Color = _ammo_color(weapon)
+	var frame: Rect2 = _centered(Vector2.ZERO, AMMO_SIZE)
+	_canvas.draw_rect(frame.grow(2.5), INK)
+	# Runs out toward the left, like a health bar. The last rounds stand taller than the frame.
+	var step: float = AMMO_SIZE.x / float(capacity)
 	for i: int in capacity:
-		# The ring empties clockwise from the top, so the last rounds sit at the upper left.
-		var is_live: bool = not reloading and i >= capacity - rounds
-		var angle: float = -PI * 0.5 + step * (float(i) + 0.5)
-		# The last rounds stick out of the ring, readable without looking straight at it.
-		var reach: float = outer + (6.0 if is_live and low else 0.0)
-		_draw_tick(at, angle, step * TICK_FILL * 0.5, inner, reach, color if is_live else SPENT)
-
-	if low and not reloading:
+		var is_live: bool = i < rounds
+		var height: float = LOW_AMMO_HEIGHT if is_live and low else AMMO_SIZE.y
+		var pip := Rect2(frame.position.x + step * (float(i) + (1.0 - PIP_FILL) * 0.5), -height * 0.5, step * PIP_FILL, height)
+		if is_live and low:
+			_canvas.draw_rect(pip.grow(2.0), INK)
+		_canvas.draw_rect(pip, color if is_live else SPENT)
+	if low:
 		var font: Font = UiKit.DISPLAY_FONT
-		var origin: Vector2 = at + Vector2(outer + 12.0, 13.0)
+		var origin := Vector2(frame.end.x + 10.0, 13.0)
 		_canvas.draw_string_outline(font, origin, str(rounds), HORIZONTAL_ALIGNMENT_LEFT, -1, 36, 10, INK)
 		_canvas.draw_string(font, origin, str(rounds), HORIZONTAL_ALIGNMENT_LEFT, -1, 36, color)
-
-
-func _draw_tick(at: Vector2, angle: float, half_width: float, inner: float, outer: float, color: Color) -> void:
-	_canvas.draw_colored_polygon(PackedVector2Array([
-		at + Vector2.from_angle(angle - half_width) * inner,
-		at + Vector2.from_angle(angle - half_width) * outer,
-		at + Vector2.from_angle(angle + half_width) * outer,
-		at + Vector2.from_angle(angle + half_width) * inner,
-	]), color)
 
 
 func _draw_reload_bar(weapon: WeaponPulseCarbine, center: Vector2) -> void:
@@ -163,7 +201,8 @@ func _draw_reload_bar(weapon: WeaponPulseCarbine, center: Vector2) -> void:
 	var bar: Rect2 = _centered(center, size)
 	var window: Vector2 = weapon.get_sweet_spot_norm()
 	var progress: float = weapon.get_smooth_reload_progress()
-	var is_live: bool = not jammed and progress >= window.x and progress <= window.y
+	var is_open: bool = weapon.can_attempt_active_reload()
+	var is_live: bool = is_open and progress >= window.x and progress <= window.y
 
 	_canvas.draw_rect(bar.grow(4.0), INK)
 	_canvas.draw_rect(bar, CRIMSON.darkened(0.45) if jammed else TRACK)
@@ -171,7 +210,7 @@ func _draw_reload_bar(weapon: WeaponPulseCarbine, center: Vector2) -> void:
 	if is_live:
 		block = block.grow(6.0)
 		_canvas.draw_rect(block.grow(4.0), INK)
-	_canvas.draw_rect(block, WHITE if is_live else (TRACK if jammed else CYAN))
+	_canvas.draw_rect(block, WHITE if is_live else (CYAN if is_open else SPENT))
 
 	var playhead := Rect2(
 		bar.position.x + bar.size.x * progress - PLAYHEAD_WIDTH * 0.5,

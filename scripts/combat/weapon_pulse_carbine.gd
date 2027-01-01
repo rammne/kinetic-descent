@@ -298,6 +298,30 @@ func request_attack_reload() -> void:
 		request_reload()
 
 
+## Touch: a fresh tap with the aiming thumb, so nobody has to reach for the Reload button.
+## The same tap also grabs the aim stick, so a mistimed one spends the chance but never jams.
+func request_tap_reload() -> void:
+	if not can_attempt_active_reload() or _reload_elapsed < EARLY_PRESS_GRACE:
+		return
+	if _is_in_sweet_spot():
+		request_reload()
+	else:
+		_active_reload_attempted = true
+
+
+func can_attempt_active_reload() -> bool:
+	return _reload_state == ReloadState.RELOADING and not _active_reload_attempted
+
+
+func get_reload_elapsed() -> float:
+	return _reload_elapsed
+
+
+func _is_in_sweet_spot() -> bool:
+	var sweet_spot: Vector2 = get_effective_sweet_spot()
+	return _reload_elapsed >= sweet_spot.x - SWEET_SPOT_FORGIVENESS and _reload_elapsed <= sweet_spot.y + SWEET_SPOT_FORGIVENESS
+
+
 func request_reload() -> void:
 	if _reload_state == ReloadState.READY:
 		if _current_ammo < mag_size and _reload_lockout <= 0.0:
@@ -311,8 +335,7 @@ func request_reload() -> void:
 		_active_reload_attempted = true
 		var ss_start_norm: float = _get_sweet_spot_start_norm()
 		var ss_end_norm: float = _get_sweet_spot_end_norm()
-		var sweet_spot: Vector2 = get_effective_sweet_spot()
-		if _reload_elapsed >= sweet_spot.x - SWEET_SPOT_FORGIVENESS and _reload_elapsed <= sweet_spot.y + SWEET_SPOT_FORGIVENESS:
+		if _is_in_sweet_spot():
 			_current_ammo = mag_size
 			_reload_state = ReloadState.READY
 			_reload_elapsed = 0.0
