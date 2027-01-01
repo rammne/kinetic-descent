@@ -21,7 +21,6 @@ const SFX_MANIFEST: Dictionary = {
 	&"kill_chime": ["kill_chime_01.wav", "kill_chime_02.wav", "kill_chime_03.wav"],
 	&"special_kill": ["special_kill_01.wav", "special_kill_02.wav"],
 	&"player_hit": ["player_hit_01.wav", "player_hit_02.wav"],
-	&"dash": ["dash_01.wav", "dash_02.wav", "dash_03.wav"],
 	&"bullet_hit": ["bullet_hit_01.wav", "bullet_hit_02.wav", "bullet_hit_03.wav"],
 	&"explosion": ["explosion_01.wav", "explosion_02.wav", "explosion_03.wav"],
 	&"cover_shatter": ["cover_shatter_01.wav", "cover_shatter_02.wav"],
@@ -372,7 +371,7 @@ func trigger_projectile_splash(pos: Vector2, direction: Vector2, color: Color) -
 	_spawn_spark_burst(pos, -direction, 4, 130.0, 260.0, 0.14, color, 0.8, 8.0)
 
 
-## Generic explosion feedback for reflected orbs and Overclock detonations.
+## Generic explosion feedback for Overclock detonations.
 func trigger_blast(pos: Vector2, radius: float, color: Color) -> void:
 	trigger_screen_shake(5.0)
 	_spawn_ring(pos, 10.0, radius, 0.24, color, 5.0)
