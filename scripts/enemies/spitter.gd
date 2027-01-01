@@ -21,7 +21,6 @@ var _state_timer: float = 0.0
 var _strafe_sign: float = 1.0
 var _pulse: float = 0.0
 
-@onready var _visual: Polygon2D = $Visual
 @onready var _core: Polygon2D = $Visual/Core
 
 
@@ -118,4 +117,4 @@ func _update_core(delta: float) -> void:
 	else:
 		_core.color = CORE_IDLE_COLOR
 		_core.scale = Vector2.ONE
-	_visual.scale = Vector2.ONE * (1.0 + sin(_pulse) * 0.06)
+	body_scale = 1.0 + sin(_pulse) * 0.06

@@ -5,6 +5,7 @@ extends CharacterBody2D
 
 const GROUP_NAME: StringName = &"enemies"
 const KNOCKBACK_DECEL: float = 1300.0
+const PARRY_KNOCKBACK_SPEED: float = 760.0 # about 220px, clearly further than a normal shove
 const SIGHT_MASK: int = 33 # world (1) + destructible (32)
 const STEER_REFRESH: float = 0.25
 const SEPARATION_REFRESH: float = 0.1
@@ -18,6 +19,9 @@ const MARKED_TINT: Color = Color(1.7, 1.7, 1.7, 1.0)
 const VIEW_HALF_EXTENTS: Vector2 = Vector2(600.0, 325.0)
 const STALL_SPEED_RATIO: float = 0.3
 const DETOUR_DURATION: float = 0.6
+const REACTION_DURATION: float = 0.22
+const REACTION_RECOIL: float = 7.0
+const REFERENCE_BODY_RADIUS: float = 12.0
 
 @export_group("Identity")
 @export var archetype: StringName = &"swarmer"
@@ -38,6 +42,14 @@ var shoved_timer: float = 0.0
 var blink_mark_timer: float = 0.0
 var freeze_timer: float = 0.0
 var spawn_grace_timer: float = 0.8
+## Uniform scale of the visual. Subclasses animate this; hit reactions squash on top of it.
+var body_scale: float = 1.0
+## Direction of the latest directional hit, so a kill can break apart along it.
+var last_hit_direction: Vector2 = Vector2.ZERO
+var _body_visual: Node2D = null
+var _reaction_timer: float = 0.0
+var _reaction_strength: float = 0.0
+var _reaction_direction: Vector2 = Vector2.RIGHT
 var _knockback_velocity: Vector2 = Vector2.ZERO
 var _body_radius: float = 12.0
 var _separation: Vector2 = Vector2.ZERO
@@ -56,6 +68,7 @@ func _ready() -> void:
 	max_hp = base_hp
 	current_hp = max_hp
 	spawn_grace_timer = spawn_grace_duration
+	_body_visual = get_node_or_null("Visual") as Node2D
 	var collider := get_node_or_null("CollisionShape2D") as CollisionShape2D
 	if collider != null and collider.shape is CircleShape2D:
 		_body_radius = (collider.shape as CircleShape2D).radius
@@ -79,9 +92,12 @@ func apply_floor_scaling(hp_multiplier: float) -> void:
 	current_hp = max_hp
 
 
-func take_damage(amount: float, _hit_direction: Vector2 = Vector2.ZERO, _is_crit: bool = false) -> void:
+func take_damage(amount: float, hit_direction: Vector2 = Vector2.ZERO, is_crit: bool = false) -> void:
 	if is_dead or amount <= 0.0:
 		return
+	if hit_direction.length_squared() > 0.0001:
+		last_hit_direction = hit_direction.normalized()
+		react_to_hit(last_hit_direction, 0.8 if is_crit else 0.5)
 	current_hp = maxf(current_hp - amount, 0.0)
 	if current_hp <= 0.0:
 		die()
@@ -99,6 +115,36 @@ func apply_knockback(impulse: Vector2, stagger_damage: float = 0.0) -> void:
 	shoved_timer = 0.6
 	if stagger_damage > 0.0:
 		take_damage(stagger_damage, impulse.normalized(), false)
+	react_to_hit(impulse.normalized(), 1.0)
+
+
+func get_body_radius() -> float:
+	return _body_radius
+
+
+## Squashes the visual along the hit, then springs it back. Heavier bodies flinch less.
+func react_to_hit(direction: Vector2, strength: float) -> void:
+	_reaction_direction = direction
+	_reaction_strength = strength * minf(REFERENCE_BODY_RADIUS / _body_radius, 1.0)
+	_reaction_timer = REACTION_DURATION
+	# Posed immediately: physics is frozen during hitstop, which is when this should be seen.
+	_pose_visual()
+
+
+func _pose_visual() -> void:
+	if _body_visual == null:
+		return
+	if _reaction_timer <= 0.0:
+		_body_visual.scale = Vector2.ONE * body_scale
+		_body_visual.position = Vector2.ZERO
+		return
+	var t: float = 1.0 - _reaction_timer / REACTION_DURATION
+	var squash: float = _reaction_strength * cos(t * PI * 1.5) * (1.0 - t)
+	var along: float = 1.0 - 0.5 * squash
+	var across: float = 1.0 + 0.45 * squash
+	var facing_x: float = absf(_reaction_direction.dot(Vector2.from_angle(_body_visual.rotation)))
+	_body_visual.scale = Vector2(lerpf(across, along, facing_x), lerpf(along, across, facing_x)) * body_scale
+	_body_visual.position = _reaction_direction * REACTION_RECOIL * _reaction_strength * (1.0 - t)
 
 
 func on_parried(parry_direction: Vector2) -> void:
@@ -106,7 +152,9 @@ func on_parried(parry_direction: Vector2) -> void:
 		return
 	parryable_window_active = false
 	stun_timer = 1.5
-	_knockback_velocity = parry_direction.normalized() * 520.0
+	_knockback_velocity = parry_direction.normalized() * PARRY_KNOCKBACK_SPEED
+	last_hit_direction = parry_direction.normalized()
+	react_to_hit(last_hit_direction, 1.4)
 
 
 ## Freezing is a stun the Cryo Vent can tell apart, so it interrupts wind-ups like any stun.
@@ -196,6 +244,9 @@ func _physics_process(delta: float) -> void:
 	if _separation_timer <= 0.0:
 		_separation_timer += SEPARATION_REFRESH
 		_separation = _compute_separation()
+	if _reaction_timer > 0.0 or body_scale != 1.0:
+		_reaction_timer = maxf(_reaction_timer - delta, 0.0)
+		_pose_visual()
 	velocity = steer + _separation + _knockback_velocity
 	move_and_slide()
 
