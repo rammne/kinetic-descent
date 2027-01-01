@@ -22,6 +22,7 @@ const SFX_MANIFEST: Dictionary = {
 	&"special_kill": ["special_kill_01.wav", "special_kill_02.wav"],
 	&"player_hit": ["player_hit_01.wav", "player_hit_02.wav"],
 	&"shove": ["shove_01.wav", "shove_02.wav", "shove_03.wav"],
+	&"shove_hit": ["shove_hit_01.wav", "shove_hit_02.wav", "shove_hit_03.wav"],
 	&"dash": ["dash_01.wav", "dash_02.wav", "dash_03.wav"],
 	&"bullet_hit": ["bullet_hit_01.wav", "bullet_hit_02.wav", "bullet_hit_03.wav"],
 	&"explosion": ["explosion_01.wav", "explosion_02.wav", "explosion_03.wav"],
@@ -42,14 +43,22 @@ const MAX_DECALS: int = 40
 const MAX_RINGS: int = 16
 const MAX_SHARDS: int = 140
 const MAX_FLASH_MATERIALS: int = 16
+const MAX_BURSTS: int = 24
+const MAX_SKIDS: int = 24
+const MAX_DEBRIS_TRIANGLES: int = 420
+
+const INK: Color = Color(0.02, 0.027, 0.043, 1.0)
+const IMPACT_POSE_USEC: int = 33000
+## Keeps full-screen frames under three per second, the usual photosensitivity limit.
+const IMPACT_MIN_INTERVAL_USEC: int = 400000
+const BURST_LIFE: float = 0.1
+const SKID_LIFE: float = 0.34
 
 const TELEGRAPH_START_RADIUS: float = 54.0
 const TELEGRAPH_END_RADIUS: float = 18.0
 
-const GLOW_INTENSITY_RANGE: Vector2 = Vector2(0.4, 0.95)
-const GLOW_BLOOM_RANGE: Vector2 = Vector2(0.15, 0.34)
+const GLOW_INTENSITY_RANGE: Vector2 = Vector2(0.3, 0.6)
 const GLOW_BLEND_RATE: float = 4.0
-const EDGE_PULSE_RATE: float = 7.0
 
 const MAX_ARCS: int = 24
 const ARC_LIFE: float = 0.16
@@ -89,8 +98,9 @@ var _slow_motion_scale: float = 1.0
 var _slow_motion_end_usec: int = 0
 var _last_process_usec: int = 0
 
-var _impact_frames_remaining: int = 0
-var _impact_trigger_frame: int = -1
+var _impact_poses: int = 0
+var _impact_start_usec: int = 0
+var _impact_last_usec: int = -IMPACT_MIN_INTERVAL_USEC
 
 # --- Screen Overlays ---
 var _overlay_layer: CanvasLayer = null
@@ -102,17 +112,12 @@ var _flash_elapsed: float = 0.0
 var _flash_duration: float = 0.0
 var _flash_active: bool = false
 
-var _vignette_rect: TextureRect = null
-var _vignette_elapsed: float = 0.0
-var _vignette_duration: float = 0.0
-var _vignette_active: bool = false
+var _edge_frame: EdgeFrame = null
 
 # --- Overdrive Escalation ---
 var _environment: Environment = null
 var _overdrive_tier: int = 1
 var _glow_level: float = 0.0
-var _edge_rect: TextureRect = null
-var _edge_phase: float = 0.0
 
 # --- Hit Flash Pool ---
 var _flash_material_pool: Array[ShaderMaterial] = []
@@ -127,6 +132,15 @@ var _rings: Array[Dictionary] = []
 var _shards: Array[Dictionary] = []
 var _telegraphs: Array[Dictionary] = []
 var _arcs: Array[Dictionary] = []
+var _bursts: Array[Dictionary] = []
+var _skids: Array[Dictionary] = []
+# Settled enemy fragments, stored as flat triangles so the whole floor is one draw call.
+var _debris_points: PackedVector2Array = PackedVector2Array()
+var _debris_colors: PackedColorArray = PackedColorArray()
+var _debris_write_idx: int = 0
+# Triangles queued during one draw pass, flushed as a single batch.
+var _batch_points: PackedVector2Array = PackedVector2Array()
+var _batch_colors: PackedColorArray = PackedColorArray()
 var _vfx_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 # --- SFX Asset Bank & Bus Mastering ---
@@ -169,9 +183,9 @@ func _process(delta: float) -> void:
 	_last_process_usec = now_usec
 
 	_update_hitstop(now_usec)
-	_update_impact_frame()
+	_update_impact_frame(now_usec)
 	_update_screen_flash(real_delta)
-	_update_vignette(real_delta)
+	_edge_frame.advance(real_delta)
 	_update_audio_muffle(real_delta)
 	_update_overdrive_escalation(real_delta)
 	_update_hit_flashes(now_usec)
@@ -201,6 +215,7 @@ func register_environment(environment: Environment) -> void:
 func reset_scene_effects() -> void:
 	_overdrive_tier = 1
 	_environment = null
+	_edge_frame.clear()
 	_clear_world_fx()
 	_restore_all_flashes()
 
@@ -240,13 +255,32 @@ func trigger_screen_shake(intensity_px: float, direction: Vector2 = Vector2.ZERO
 	_shake_active = true
 
 
-func trigger_impact_frame(duration_frames: int = 1) -> void:
-	if duration_frames <= 0 or _impact_rect == null or _impact_material == null:
+## Freezes the picture into held two-tone poses with speed lines converging on `focus`.
+## Poses alternate light and dark backgrounds, starting with light when `start_light` is set.
+func trigger_impact_frame(focus: Vector2, poses: int = 2, paper: Color = COLOR_WHITE, start_light: bool = true) -> void:
+	if poses <= 0 or _impact_rect == null or not GameSettings.screen_flashes_enabled:
 		return
-	_impact_frames_remaining = maxi(_impact_frames_remaining, duration_frames)
-	_impact_trigger_frame = Engine.get_process_frames()
-	_impact_material.set_shader_parameter(&"strength", 1.0)
+	var now_usec: int = Time.get_ticks_usec()
+	if now_usec - _impact_last_usec < IMPACT_MIN_INTERVAL_USEC:
+		return
+	_impact_last_usec = now_usec
+	_impact_start_usec = now_usec
+	_impact_poses = poses
+	var viewport: Viewport = get_viewport()
+	var view_size: Vector2 = viewport.get_visible_rect().size
+	_impact_material.set_shader_parameter(&"focus", viewport.get_canvas_transform() * focus / view_size)
+	_impact_material.set_shader_parameter(&"aspect", view_size.x / maxf(view_size.y, 1.0))
+	_impact_material.set_shader_parameter(&"paper", paper)
+	_impact_material.set_shader_parameter(&"ink", INK)
+	_impact_rect.set_meta(&"start_light", start_light)
+	_set_impact_pose(0)
 	_impact_rect.visible = true
+
+
+func _set_impact_pose(pose: int) -> void:
+	var starts_light: bool = _impact_rect.get_meta(&"start_light", true)
+	_impact_material.set_shader_parameter(&"inverted", (pose % 2 == 0) == starts_light)
+	_impact_material.set_shader_parameter(&"line_seed", float(pose) + float(_impact_start_usec % 997))
 
 
 func trigger_hit_flash(target: Node, duration: float = 0.05) -> void:
@@ -286,7 +320,7 @@ func trigger_hit_flash(target: Node, duration: float = 0.05) -> void:
 
 
 func trigger_screen_flash(color: Color, duration: float = 0.12) -> void:
-	if _flash_rect == null or duration <= 0.0 or color.a <= 0.0:
+	if _flash_rect == null or duration <= 0.0 or color.a <= 0.0 or not GameSettings.screen_flashes_enabled:
 		return
 	_flash_color = color
 	_flash_duration = duration
@@ -296,14 +330,9 @@ func trigger_screen_flash(color: Color, duration: float = 0.12) -> void:
 	_flash_rect.visible = true
 
 
-func trigger_red_vignette(duration: float = 0.22) -> void:
-	if _vignette_rect == null or duration <= 0.0:
-		return
-	_vignette_duration = duration
-	_vignette_elapsed = 0.0
-	_vignette_active = true
-	_vignette_rect.modulate = Color(1.0, 1.0, 1.0, 0.82)
-	_vignette_rect.visible = true
+## Red teeth on the screen edge facing the attacker.
+func trigger_damage_edges(source_direction: Vector2, duration: float = 0.3) -> void:
+	_edge_frame.show_damage(source_direction, duration)
 
 
 func trigger_zoom_punch(peak_zoom: float = 1.06, duration: float = 0.14) -> void:
@@ -325,11 +354,38 @@ func trigger_bullet_hit(hit_position: Vector2, hit_direction: Vector2, target: N
 	trigger_screen_shake(1.0, hit_direction)
 	if target != null:
 		trigger_hit_flash(target, 0.05)
-	_spawn_spark_burst(hit_position, -hit_direction, 4, 170.0, 290.0, 0.13, COLOR_WHITE, 0.85, 6.0)
+		_spawn_burst(hit_position, hit_direction, 11.0, COLOR_WHITE)
+	_spawn_spark_burst(hit_position, -hit_direction, 3, 190.0, 330.0, 0.13, COLOR_WHITE, 0.7, 9.0)
 	var now_usec: int = Time.get_ticks_usec()
 	if now_usec - _last_bullet_hit_sfx_usec >= BULLET_HIT_SFX_COOLDOWN_USEC:
 		_last_bullet_hit_sfx_usec = now_usec
 		play_sfx(&"bullet_hit", _vfx_rng.randf_range(0.94, 1.08), -5.0)
+
+
+## Everything that separates a shove that connects from one that hits air. The freeze, kick
+## and punch grow with the number of enemies caught, so clumping a horde pays off.
+func trigger_shove_impact(origin: Vector2, direction: Vector2, targets: Array[EnemyBase]) -> void:
+	var weight: float = clampf(float(targets.size()) / 5.0, 0.2, 1.0)
+	trigger_hitstop(lerpf(35.0, 75.0, weight))
+	trigger_screen_shake(lerpf(5.0, 12.0, weight), direction)
+	trigger_zoom_punch(lerpf(1.015, 1.05, weight), 0.16)
+	for enemy: EnemyBase in targets:
+		if not is_instance_valid(enemy):
+			continue
+		var at: Vector2 = enemy.global_position
+		var push: Vector2 = origin.direction_to(at)
+		if not enemy.is_dead:
+			trigger_hit_flash(enemy, 0.13)
+			_spawn_skid(enemy)
+		# On the near side of the body, so the squashed enemy stays visible.
+		_spawn_burst(at - push * enemy.get_body_radius() * 1.2, push, 22.0 if enemy.is_special else 14.0, COLOR_WHITE)
+	_spawn_spark_burst(origin + direction * 46.0, direction, 6 + targets.size(), 420.0, 780.0, 0.2, COLOR_WHITE, 0.85, 20.0)
+	play_sfx(&"shove_hit", _vfx_rng.randf_range(0.96, 1.05) - 0.1 * weight, lerpf(-2.0, 1.5, weight))
+
+
+## A shot ending on a wall, cover or the player.
+func trigger_projectile_splash(pos: Vector2, direction: Vector2, color: Color) -> void:
+	_spawn_spark_burst(pos, -direction, 4, 130.0, 260.0, 0.14, color, 0.8, 8.0)
 
 
 ## Generic explosion feedback for reflected orbs and Overclock detonations.
@@ -414,7 +470,6 @@ func _setup_overlay() -> void:
 	_impact_rect.color = Color.WHITE
 	_impact_material = ShaderMaterial.new()
 	_impact_material.shader = IMPACT_SHADER
-	_impact_material.set_shader_parameter(&"strength", 0.0)
 	_impact_rect.material = _impact_material
 	_impact_rect.visible = false
 	_overlay_layer.add_child(_impact_rect)
@@ -427,46 +482,11 @@ func _setup_overlay() -> void:
 	_flash_rect.visible = false
 	_overlay_layer.add_child(_flash_rect)
 
-	_vignette_rect = TextureRect.new()
-	_vignette_rect.name = &"DamageVignetteRect"
-	_vignette_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_vignette_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vignette_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_vignette_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	_vignette_rect.texture = _build_edge_texture(Color(0.92, 0.05, 0.15))
-	_vignette_rect.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	_vignette_rect.visible = false
-	_overlay_layer.add_child(_vignette_rect)
-
-	_edge_rect = TextureRect.new()
-	_edge_rect.name = &"OverdriveEdgeRect"
-	_edge_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_edge_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_edge_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_edge_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	_edge_rect.texture = _build_edge_texture(COLOR_CYAN, 0.80)
-	_edge_rect.visible = false
-	_overlay_layer.add_child(_edge_rect)
-
-
-## Radial gradient that is clear in the middle and tinted at the screen edges.
-func _build_edge_texture(tint: Color, clear_radius: float = 0.48) -> GradientTexture2D:
-	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, clear_radius, lerpf(clear_radius, 1.0, 0.58), 1.0])
-	grad.colors = PackedColorArray([
-		Color(tint, 0.0),
-		Color(tint, 0.0),
-		Color(tint, 0.42),
-		Color(tint, 0.92),
-	])
-	var tex := GradientTexture2D.new()
-	tex.gradient = grad
-	tex.width = 256
-	tex.height = 144
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	return tex
+	_edge_frame = EdgeFrame.new()
+	_edge_frame.name = &"EdgeFrame"
+	_edge_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_edge_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay_layer.add_child(_edge_frame)
 
 
 func _setup_vfx_drawers() -> void:
@@ -612,6 +632,8 @@ func _connect_events() -> void:
 		EventBus.enemy_died.connect(_on_enemy_died)
 	if not EventBus.player_damaged.is_connected(_on_player_damaged):
 		EventBus.player_damaged.connect(_on_player_damaged)
+	if not EventBus.player_died.is_connected(_on_player_died):
+		EventBus.player_died.connect(_on_player_died)
 	if not EventBus.shove_triggered.is_connected(_on_shove_triggered):
 		EventBus.shove_triggered.connect(_on_shove_triggered)
 	if not EventBus.dash_triggered.is_connected(_on_dash_triggered):
@@ -639,6 +661,8 @@ func _disconnect_events() -> void:
 		EventBus.enemy_died.disconnect(_on_enemy_died)
 	if EventBus.player_damaged.is_connected(_on_player_damaged):
 		EventBus.player_damaged.disconnect(_on_player_damaged)
+	if EventBus.player_died.is_connected(_on_player_died):
+		EventBus.player_died.disconnect(_on_player_died)
 	if EventBus.shove_triggered.is_connected(_on_shove_triggered):
 		EventBus.shove_triggered.disconnect(_on_shove_triggered)
 	if EventBus.dash_triggered.is_connected(_on_dash_triggered):
@@ -661,15 +685,21 @@ func _disconnect_events() -> void:
 # EventBus Handlers (GDD §9)
 # ==============================================================================
 
-func _on_parry_landed(pos: Vector2, direction: Vector2, _parried_target: Node) -> void:
+func _on_parry_landed(pos: Vector2, direction: Vector2, parried_target: Node) -> void:
+	var contact: Vector2 = pos + direction * 40.0
+	if parried_target is Node2D:
+		contact = (parried_target as Node2D).global_position
+		trigger_hit_flash(parried_target, 0.16)
+		if parried_target is EnemyBase:
+			_spawn_skid(parried_target as EnemyBase)
 	trigger_hitstop(60.0)
-	trigger_impact_frame(1)
+	trigger_impact_frame(contact, 2)
 	trigger_screen_shake(10.0, direction)
 	trigger_zoom_punch(1.06, 0.14)
-	_spawn_ring(pos, 14.0, 128.0, 0.24, COLOR_WHITE, 5.5)
-	_spawn_ring(pos, 8.0, 96.0, 0.19, COLOR_CYAN, 3.0)
-	_spawn_spark_burst(pos, direction, 14, 240.0, 520.0, 0.26, COLOR_WHITE, 1.3, 12.0)
-	_spawn_spark_burst(pos, direction, 8, 180.0, 420.0, 0.22, COLOR_CYAN, 1.8, 9.0)
+	_spawn_burst(contact, direction, 54.0, COLOR_WHITE)
+	_spawn_ring(pos, 14.0, 128.0, 0.24, COLOR_WHITE, 9.0)
+	_spawn_spark_burst(contact, direction, 14, 380.0, 820.0, 0.26, COLOR_WHITE, 1.0, 24.0)
+	_spawn_spark_burst(contact, direction, 6, 240.0, 520.0, 0.22, COLOR_CYAN, 1.6, 14.0)
 	play_sfx(&"parry_clang", _vfx_rng.randf_range(0.98, 1.03), 0.5)
 
 
@@ -689,6 +719,7 @@ func _on_enemy_telegraph_started(enemy: Node, archetype: StringName, duration: f
 
 func _on_overdrive_changed(_multiplier: float, tier: int) -> void:
 	_overdrive_tier = tier
+	_edge_frame.set_overdrive(tier >= 5)
 
 
 func _on_active_reload_triggered(result: StringName) -> void:
@@ -719,17 +750,17 @@ func _on_enemy_died(enemy: Node, archetype: StringName, pos: Vector2, _base_poin
 	var od_ratio: float = clampf((RunState.overdrive_multiplier - 1.0) / 4.0, 0.0, 1.0)
 	if is_special:
 		trigger_hitstop(40.0)
-		trigger_screen_flash(Color(1.0, 1.0, 1.0, 0.18), 0.09)
+		trigger_impact_frame(pos, 1, color.lerp(COLOR_WHITE, 0.25), false)
 		trigger_screen_shake(7.0)
-		_spawn_ring(pos, 10.0, 96.0, 0.26, color, 4.5)
-		_spawn_triangle_shards(pos, 14, 170.0, 390.0, 0.34, color, 9.5)
-		_spawn_triangle_shards(pos, 5, 130.0, 300.0, 0.26, COLOR_WHITE, 6.5)
+		_spawn_burst(pos, _last_hit_direction(enemy), 48.0, COLOR_WHITE)
+		_spawn_ring(pos, 10.0, 96.0, 0.26, color, 8.0)
+		_shatter_silhouette(enemy, pos, color, 2)
 		_add_decal(pos, 28.0, Color(color.r * 0.45, color.g * 0.45, color.b * 0.45, 0.36), true)
 		play_sfx(&"special_kill", _vfx_rng.randf_range(0.97, 1.03) + od_ratio * 0.05, lerpf(0.0, 1.2, od_ratio))
 	else:
 		trigger_screen_shake(2.0)
-		_spawn_triangle_shards(pos, 6, 110.0, 260.0, 0.24, COLOR_ORANGE, 6.5)
-		_add_decal(pos, 16.0, Color(0.55, 0.19, 0.07, 0.34), false)
+		_spawn_burst(pos, _last_hit_direction(enemy), 19.0, COLOR_WHITE)
+		_shatter_silhouette(enemy, pos, color, 1)
 		var now_usec: int = Time.get_ticks_usec()
 		if now_usec - _last_kill_usec <= KILL_COMBO_WINDOW_USEC:
 			_kill_combo = mini(_kill_combo + 1, MAX_KILL_COMBO)
@@ -744,7 +775,6 @@ func _on_enemy_died(enemy: Node, archetype: StringName, pos: Vector2, _base_poin
 
 func _on_player_damaged(_amount: float, _current_hp: float, _max_hp: float, source_position: Vector2) -> void:
 	trigger_hitstop(50.0)
-	trigger_red_vignette(0.28)
 	_trigger_audio_muffle(SFX_MUFFLE_DURATION)
 	var player: Node2D = _get_player_node()
 	var away_dir: Vector2 = Vector2.RIGHT
@@ -754,14 +784,28 @@ func _on_player_damaged(_amount: float, _current_hp: float, _max_hp: float, sour
 			away_dir = delta_vec.normalized()
 		_spawn_triangle_shards(player.global_position, 10, 150.0, 340.0, 0.32, COLOR_CYAN, 7.5)
 		_spawn_triangle_shards(player.global_position, 6, 120.0, 270.0, 0.25, COLOR_WHITE, 5.5)
+		_spawn_burst(player.global_position, away_dir, 34.0, COLOR_CRIMSON)
+	trigger_damage_edges(-away_dir, 0.34)
 	trigger_screen_shake(12.0, away_dir)
 	play_sfx(&"player_hit", _vfx_rng.randf_range(0.97, 1.03), 0.5)
 
 
-func _on_shove_triggered(pos: Vector2, direction: Vector2) -> void:
-	trigger_screen_shake(2.5, direction)
-	_spawn_spark_burst(pos + direction * 20.0, direction, 5, 190.0, 320.0, 0.14, COLOR_CYAN, 0.9, 8.0)
-	play_sfx(&"shove", _vfx_rng.randf_range(0.95, 1.06), -1.5)
+## The swing itself stays light. Weight comes from trigger_shove_impact when it connects.
+func _on_shove_triggered(_pos: Vector2, direction: Vector2) -> void:
+	trigger_screen_shake(2.0, direction)
+	play_sfx(&"shove", _vfx_rng.randf_range(0.95, 1.06), -3.5)
+
+
+func _on_player_died() -> void:
+	var player: Node2D = _get_player_node()
+	if player == null:
+		return
+	# Death outranks whatever frame just played.
+	_impact_last_usec = -IMPACT_MIN_INTERVAL_USEC
+	trigger_impact_frame(player.global_position, 3, COLOR_CRIMSON.lerp(COLOR_WHITE, 0.15))
+	trigger_hitstop(110.0)
+	trigger_slow_motion(0.3, 450.0)
+	_shatter_silhouette(player, player.global_position, COLOR_WHITE, 3)
 
 
 func _on_dash_triggered(pos: Vector2, direction: Vector2) -> void:
@@ -793,6 +837,7 @@ func _on_run_started(_run_seed: int, _is_daily: bool) -> void:
 	_kill_combo = 0
 	_last_kill_usec = 0
 	_overdrive_tier = 1
+	_edge_frame.clear()
 	_clear_world_fx()
 	_restore_all_flashes()
 	_restore_camera_state()
@@ -816,15 +861,17 @@ func _update_hitstop(now_usec: int) -> void:
 		Engine.time_scale = _slow_motion_scale
 
 
-func _update_impact_frame() -> void:
-	if _impact_frames_remaining <= 0:
+## Poses are timed in real milliseconds. Counting rendered frames made the effect last
+## only 7 ms on a 144 Hz screen.
+func _update_impact_frame(now_usec: int) -> void:
+	if _impact_poses <= 0:
 		return
-	if Engine.get_process_frames() <= _impact_trigger_frame:
-		return
-	_impact_frames_remaining -= 1
-	if _impact_frames_remaining <= 0:
-		_impact_material.set_shader_parameter(&"strength", 0.0)
+	var pose: int = (now_usec - _impact_start_usec) / IMPACT_POSE_USEC
+	if pose >= _impact_poses:
+		_impact_poses = 0
 		_impact_rect.visible = false
+	else:
+		_set_impact_pose(pose)
 
 
 func _update_screen_flash(real_delta: float) -> void:
@@ -841,37 +888,18 @@ func _update_screen_flash(real_delta: float) -> void:
 	_flash_rect.color = c
 
 
-func _update_vignette(real_delta: float) -> void:
-	if not _vignette_active or _vignette_rect == null:
-		return
-	_vignette_elapsed += real_delta
-	var t: float = clampf(_vignette_elapsed / maxf(_vignette_duration, 0.001), 0.0, 1.0)
-	if t >= 1.0:
-		_vignette_active = false
-		_vignette_rect.visible = false
-		return
-	_vignette_rect.modulate = Color(1.0, 1.0, 1.0, 0.82 * (1.0 - t))
-
-
 func _update_overdrive_escalation(real_delta: float) -> void:
 	var target: float = float(_overdrive_tier - 1) / 4.0
 	if not is_equal_approx(_glow_level, target):
 		_glow_level = move_toward(_glow_level, target, GLOW_BLEND_RATE * 0.25 * real_delta)
 		_apply_glow()
 
-	if _edge_rect == null:
-		return
-	_edge_rect.visible = _overdrive_tier >= 5
-	if _edge_rect.visible:
-		_edge_phase += real_delta * EDGE_PULSE_RATE
-		_edge_rect.modulate.a = 0.06 + 0.03 * sin(_edge_phase)
 
 
 func _apply_glow() -> void:
 	if _environment == null:
 		return
 	_environment.glow_intensity = lerpf(GLOW_INTENSITY_RANGE.x, GLOW_INTENSITY_RANGE.y, _glow_level)
-	_environment.glow_bloom = lerpf(GLOW_BLOOM_RANGE.x, GLOW_BLOOM_RANGE.y, _glow_level)
 
 
 func _update_telegraphs(delta: float) -> void:
@@ -969,8 +997,11 @@ func _update_camera_fx(real_delta: float) -> void:
 
 
 func _update_vfx(delta: float) -> void:
-	if _rings.is_empty() and _shards.is_empty() and _telegraphs.is_empty() and _arcs.is_empty():
+	if _rings.is_empty() and _shards.is_empty() and _telegraphs.is_empty() and _arcs.is_empty() \
+			and _bursts.is_empty() and _skids.is_empty():
 		return
+	_age_out(_bursts, delta)
+	_age_out(_skids, delta)
 	_update_telegraphs(delta)
 	for a: int in range(_arcs.size() - 1, -1, -1):
 		_arcs[a]["age"] = float(_arcs[a]["age"]) + delta
@@ -990,6 +1021,8 @@ func _update_vfx(delta: float) -> void:
 		var s: Dictionary = _shards[i]
 		var age: float = float(s["age"]) + delta
 		if age >= float(s["life"]):
+			if int(s["kind"]) == 2:
+				_settle_debris(s)
 			_shards.remove_at(i)
 		else:
 			s["age"] = age
@@ -1104,6 +1137,11 @@ func _clear_world_fx() -> void:
 	_shards.clear()
 	_telegraphs.clear()
 	_arcs.clear()
+	_bursts.clear()
+	_skids.clear()
+	_debris_points.clear()
+	_debris_colors.clear()
+	_debris_write_idx = 0
 	if is_inside_tree():
 		if _decal_drawer != null:
 			_decal_drawer.queue_redraw()
@@ -1148,6 +1186,128 @@ func _add_decal(pos: Vector2, radius: float, color: Color, jagged: bool) -> void
 		_decals[_decal_write_idx] = decal
 		_decal_write_idx = (_decal_write_idx + 1) % MAX_DECALS
 	_decal_drawer.queue_redraw()
+
+
+func _age_out(items: Array[Dictionary], delta: float) -> void:
+	for i: int in range(items.size() - 1, -1, -1):
+		items[i]["age"] = float(items[i]["age"]) + delta
+		if float(items[i]["age"]) >= float(items[i]["life"]):
+			items.remove_at(i)
+
+
+func _last_hit_direction(enemy: Node) -> Vector2:
+	if is_instance_valid(enemy) and enemy is EnemyBase:
+		return (enemy as EnemyBase).last_hit_direction
+	return Vector2.ZERO
+
+
+## Jagged contact star: solid color over an ink outline, stretched along the hit.
+func _spawn_burst(pos: Vector2, direction: Vector2, radius: float, color: Color) -> void:
+	if _bursts.size() >= MAX_BURSTS:
+		_bursts.remove_at(0)
+	var axis: Vector2 = direction.normalized() if direction.length_squared() > 0.0001 else Vector2.from_angle(_vfx_rng.randf() * TAU)
+	var outline := PackedVector2Array()
+	var spikes: int = _vfx_rng.randi_range(6, 8)
+	for i: int in spikes * 2:
+		var angle: float = TAU * (float(i) + _vfx_rng.randf_range(-0.25, 0.25)) / float(spikes * 2)
+		var reach: float = _vfx_rng.randf_range(0.8, 1.35) if i % 2 == 0 else _vfx_rng.randf_range(0.3, 0.42)
+		var point: Vector2 = Vector2.from_angle(angle) * reach
+		point.x *= 1.35 if point.x > 0.0 else 0.8
+		outline.append(point.rotated(axis.angle()) * radius)
+	_bursts.append({"pos": pos, "points": outline, "color": color, "age": 0.0, "life": BURST_LIFE})
+	_vfx_drawer.queue_redraw()
+
+
+## Solid streak from where an enemy was hit to wherever it has been knocked since.
+func _spawn_skid(enemy: EnemyBase) -> void:
+	if _skids.size() >= MAX_SKIDS:
+		_skids.remove_at(0)
+	_skids.append({
+		"enemy": enemy,
+		"from": enemy.global_position,
+		"to": enemy.global_position,
+		"width": enemy.get_body_radius() * 0.85,
+		"age": 0.0,
+		"life": SKID_LIFE,
+	})
+
+
+## Breaks the enemy's own shape into pieces that fly along the killing blow and stay on the floor.
+func _shatter_silhouette(enemy: Node, pos: Vector2, color: Color, splits: int) -> void:
+	var body: Polygon2D = null
+	if is_instance_valid(enemy):
+		body = _find_flash_target(enemy) as Polygon2D
+	if body == null or body.polygon.size() < 3:
+		_spawn_triangle_shards(pos, 6, 110.0, 260.0, 0.24, color, 6.5)
+		return
+	var hit: Vector2 = _last_hit_direction(enemy)
+	var center := Vector2.ZERO
+	for vertex: Vector2 in body.polygon:
+		center += vertex / float(body.polygon.size())
+	var xform := Transform2D(body.global_rotation, pos)
+	var count: int = body.polygon.size()
+	for i: int in count:
+		var a: Vector2 = body.polygon[i]
+		var b: Vector2 = body.polygon[(i + 1) % count]
+		for part: int in splits:
+			var from: Vector2 = a.lerp(b, float(part) / float(splits))
+			var to: Vector2 = a.lerp(b, float(part + 1) / float(splits))
+			_spawn_fragment(xform * center, xform * from, xform * to, pos, hit, color)
+
+
+func _spawn_fragment(a: Vector2, b: Vector2, c: Vector2, origin: Vector2, hit: Vector2, color: Color) -> void:
+	if _shards.size() >= MAX_SHARDS:
+		_shards.remove_at(0)
+	var middle: Vector2 = (a + b + c) / 3.0
+	var outward: Vector2 = origin.direction_to(middle)
+	_shards.append({
+		"kind": 2,
+		"pos": middle,
+		"vel": hit * _vfx_rng.randf_range(210.0, 430.0) + outward * _vfx_rng.randf_range(90.0, 210.0),
+		"rot": 0.0,
+		"spin": _vfx_rng.randf_range(-11.0, 11.0),
+		"age": 0.0,
+		"life": _vfx_rng.randf_range(0.38, 0.6),
+		"color": color,
+		"size": 1.0,
+		"tri": PackedVector2Array([a - middle, b - middle, c - middle]),
+	})
+
+
+func _settle_debris(fragment: Dictionary) -> void:
+	var xform := Transform2D(float(fragment["rot"]), fragment["pos"] as Vector2)
+	var tone: Color = (fragment["color"] as Color).darkened(0.62)
+	tone.a = 1.0
+	for local: Vector2 in fragment["tri"] as PackedVector2Array:
+		if _debris_points.size() < MAX_DEBRIS_TRIANGLES * 3:
+			_debris_points.append(xform * (local * 0.9))
+			_debris_colors.append(tone)
+		else:
+			_debris_points[_debris_write_idx] = xform * (local * 0.9)
+			_debris_colors[_debris_write_idx] = tone
+			_debris_write_idx = (_debris_write_idx + 1) % _debris_points.size()
+	_decal_drawer.queue_redraw()
+
+
+func _batch_triangle(a: Vector2, b: Vector2, c: Vector2, color: Color) -> void:
+	_batch_points.append(a)
+	_batch_points.append(b)
+	_batch_points.append(c)
+	for _i: int in 3:
+		_batch_colors.append(color)
+
+
+## One draw call for every queued triangle, instead of one per shard.
+func _flush_batch(canvas: CanvasItem) -> void:
+	_draw_triangles(canvas, _batch_points, _batch_colors)
+	_batch_points.clear()
+	_batch_colors.clear()
+
+
+func _draw_triangles(canvas: CanvasItem, points: PackedVector2Array, colors: PackedColorArray) -> void:
+	if points.is_empty():
+		return
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), PackedInt32Array(range(points.size())), points, colors)
 
 
 func _spawn_ring(pos: Vector2, start_r: float, end_r: float, life: float, color: Color, width: float) -> void:
@@ -1225,6 +1385,7 @@ func _on_draw_decals() -> void:
 				_decal_drawer.draw_colored_polygon(spike, col)
 			var core_col := Color(0.02, 0.02, 0.03, col.a * 0.65)
 			_decal_drawer.draw_circle(decal["pos"] as Vector2, float(decal["radius"]) * 0.34, core_col)
+	_draw_triangles(_decal_drawer, _debris_points, _debris_colors)
 
 
 func _on_draw_vfx() -> void:
@@ -1235,10 +1396,9 @@ func _on_draw_vfx() -> void:
 		var t: float = clampf(float(ring["age"]) / maxf(float(ring["life"]), 0.001), 0.0, 1.0)
 		var ease_out: float = 1.0 - (1.0 - t) * (1.0 - t)
 		var radius: float = lerpf(float(ring["start_r"]), float(ring["end_r"]), ease_out)
-		var col: Color = ring["color"] as Color
-		col.a *= (1.0 - t)
-		var width: float = maxf(float(ring["width"]) * (1.0 - t * 0.65), 1.0)
-		_vfx_drawer.draw_arc(ring["pos"] as Vector2, radius, 0.0, TAU, 28, col, width)
+		# Rings thin out instead of fading, so they stay crisp until they vanish.
+		var width: float = maxf(float(ring["width"]) * (1.0 - t) * (1.0 - t), 0.8)
+		_vfx_drawer.draw_arc(ring["pos"] as Vector2, radius, 0.0, TAU, 48, ring["color"] as Color, width)
 
 	for arc: Dictionary in _arcs:
 		var fade: float = 1.0 - float(arc["age"]) / ARC_LIFE
@@ -1254,26 +1414,74 @@ func _on_draw_vfx() -> void:
 		tint.a = 0.35 + 0.65 * t
 		_vfx_drawer.draw_arc(at, lerpf(TELEGRAPH_START_RADIUS, TELEGRAPH_END_RADIUS, t), 0.0, TAU, 28, tint, 2.0 + 2.0 * t)
 
+	for skid: Dictionary in _skids:
+		_draw_skid(skid)
 	for s: Dictionary in _shards:
-		var t: float = clampf(float(s["age"]) / maxf(float(s["life"]), 0.001), 0.0, 1.0)
-		var col: Color = s["color"] as Color
-		col.a *= (1.0 - t)
-		var p: Vector2 = s["pos"] as Vector2
-		var sz: float = float(s["size"])
-		if int(s["kind"]) == 0:
+		_draw_shard(s)
+	for burst: Dictionary in _bursts:
+		_draw_burst(burst)
+	_flush_batch(_vfx_drawer)
+
+
+func _draw_skid(skid: Dictionary) -> void:
+	if is_instance_valid(skid["enemy"]):
+		skid["to"] = (skid["enemy"] as Node2D).global_position
+	var from: Vector2 = skid["from"]
+	var to: Vector2 = skid["to"]
+	if from.distance_squared_to(to) < 16.0:
+		return
+	var t: float = float(skid["age"]) / float(skid["life"])
+	# The tail catches up with the enemy while the streak narrows.
+	var tail: Vector2 = from.lerp(to, t * t)
+	var side: Vector2 = from.direction_to(to).orthogonal() * float(skid["width"])
+	# Lanes drop out one by one instead of thinning into shimmering hairlines.
+	for lane: float in [0.0, -0.7, 0.7]:
+		if t > 0.75 - absf(lane) * 0.5:
+			continue
+		var start: Vector2 = tail.lerp(to, absf(lane) * 0.4) + side * lane
+		_batch_triangle(start, to + side * (lane + 0.26), to + side * (lane - 0.26), COLOR_WHITE)
+
+
+func _draw_shard(s: Dictionary) -> void:
+	var t: float = clampf(float(s["age"]) / maxf(float(s["life"]), 0.001), 0.0, 1.0)
+	var color: Color = s["color"]
+	var at: Vector2 = s["pos"]
+	match int(s["kind"]):
+		0:
+			var size: float = float(s["size"]) * (1.0 - t * t)
 			var rot: float = float(s["rot"])
-			var shrink: float = 1.0 - t * 0.55
-			var tri := PackedVector2Array([
-				p + Vector2.from_angle(rot) * sz * shrink,
-				p + Vector2.from_angle(rot + 2.2) * sz * 0.65 * shrink,
-				p + Vector2.from_angle(rot - 2.2) * sz * 0.65 * shrink,
-			])
-			_vfx_drawer.draw_colored_polygon(tri, col)
-		else:
-			var vel: Vector2 = s["vel"] as Vector2
-			var seg_dir: Vector2 = vel.normalized() if vel.length_squared() > 1.0 else Vector2.from_angle(float(s["rot"]))
-			var tail: Vector2 = p - seg_dir * sz * (1.0 - t * 0.5)
-			_vfx_drawer.draw_line(tail, p, col, 2.2)
+			_batch_triangle(
+				at + Vector2.from_angle(rot) * size,
+				at + Vector2.from_angle(rot + 2.2) * size * 0.65,
+				at + Vector2.from_angle(rot - 2.2) * size * 0.65,
+				color
+			)
+		1:
+			var velocity: Vector2 = s["vel"]
+			var heading: Vector2 = velocity.normalized() if velocity.length_squared() > 1.0 else Vector2.from_angle(float(s["rot"]))
+			var side: Vector2 = heading.orthogonal() * 2.4 * (1.0 - t)
+			_batch_triangle(at - side, at + side, at - heading * float(s["size"]) * 1.6 * (1.0 - t * 0.5), color)
+		2:
+			# Pieces of an enemy darken as they come to rest, then become floor debris.
+			var xform := Transform2D(float(s["rot"]), at)
+			var tri: PackedVector2Array = s["tri"]
+			var tone: Color = color.darkened(0.62 * t * t)
+			_batch_triangle(xform * tri[0], xform * tri[1], xform * tri[2], tone)
+
+
+## Two held poses: a full star with an ink outline, then a small bare one.
+func _draw_burst(burst: Dictionary) -> void:
+	var points: PackedVector2Array = burst["points"]
+	var at: Vector2 = burst["pos"]
+	var first_pose: bool = float(burst["age"]) < float(burst["life"]) * 0.55
+	if first_pose:
+		_batch_fan(at, points, 1.3, INK)
+	_batch_fan(at, points, 1.0 if first_pose else 0.5, burst["color"])
+
+
+func _batch_fan(at: Vector2, points: PackedVector2Array, size: float, color: Color) -> void:
+	for i: int in points.size():
+		_batch_triangle(at, at + points[i] * size, at + points[(i + 1) % points.size()] * size, color)
 
 
 # ==============================================================================
