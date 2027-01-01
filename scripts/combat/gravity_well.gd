@@ -7,10 +7,14 @@ const PULL_SPEED: float = 620.0
 const SPIKES: int = 9
 const INK: Color = Color(0.02, 0.027, 0.043)
 const RIM: Color = Color(0.6, 0.3, 1.0)
+const SOLAR_RIM: Color = Color(1.0, 0.7, 0.12)
 
 var pull_radius: float = 300.0
 var blast_radius: float = 130.0
 var blast_damage: float = 60.0
+
+## Set by the Solar Well fusion: the burst lights everyone it hits.
+var fire: Wildfire = null
 
 var _age: float = 0.0
 
@@ -25,7 +29,10 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_age += delta
 	if _age >= PULL_DURATION:
-		JuiceManager.trigger_well_burst(global_position, blast_radius, RIM)
+		JuiceManager.trigger_well_burst(global_position, blast_radius, _get_rim())
+		if fire != null:
+			for enemy: EnemyBase in CombatUtils.get_enemies_in_radius(get_tree(), global_position, blast_radius):
+				fire.ignite(enemy)
 		CombatUtils.explode(get_tree(), global_position, blast_radius, blast_damage, 320.0)
 		set_physics_process(false)
 		queue_free()
@@ -33,6 +40,10 @@ func _physics_process(delta: float) -> void:
 	for enemy: EnemyBase in CombatUtils.get_enemies_in_radius(get_tree(), global_position, pull_radius):
 		enemy.drag_toward(global_position, PULL_SPEED)
 	queue_redraw()
+
+
+func _get_rim() -> Color:
+	return RIM if fire == null else SOLAR_RIM
 
 
 ## Solid black core with a hard rim and inward spikes that turn as it shrinks toward the burst.
@@ -43,6 +54,6 @@ func _draw() -> void:
 		var dir := Vector2.from_angle(TAU * float(i) / float(SPIKES) + t * 5.0)
 		var reach: float = lerpf(blast_radius, core + 14.0, t)
 		var side: Vector2 = dir.orthogonal() * 7.0
-		draw_colored_polygon(PackedVector2Array([dir * reach, dir * core + side, dir * core - side]), Color.WHITE if i % 3 == 0 else RIM)
-	draw_circle(Vector2.ZERO, core + 5.0, RIM)
+		draw_colored_polygon(PackedVector2Array([dir * reach, dir * core + side, dir * core - side]), Color.WHITE if i % 3 == 0 else _get_rim())
+	draw_circle(Vector2.ZERO, core + 5.0, _get_rim())
 	draw_circle(Vector2.ZERO, core, INK)

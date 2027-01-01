@@ -11,13 +11,15 @@ const SEPARATION_REFRESH: float = 0.1
 const SEPARATION_SPEED: float = 120.0
 const NAV_AGENT_RADIUS: float = 16.0
 const WAYPOINT_TOLERANCE: float = 5.0
-const SHOCK_CRIT_MULTIPLIER: float = 2.5
+## Extra damage shots deal to a frozen enemy.
+const BRITTLE_MULTIPLIER: float = 1.5
 ## How long an overcharged hit keeps an enemy primed for Volatile Shells.
 const OVERCHARGED_HIT_WINDOW: float = 1.5
-const FROZEN_TINT: Color = Color(0.45, 0.85, 1.6, 1.0)
+# Strong enough to read over the orange Swarmers: ice blue, fire yellow, electric white.
+const FROZEN_TINT: Color = Color(0.45, 1.9, 4.6, 1.0)
 const BURNING_TINT: Color = Color(1.5, 2.1, 0.6, 1.0)
 const BURN_TICK: float = 0.25
-const MARKED_TINT: Color = Color(1.7, 1.7, 1.7, 1.0)
+const WIRED_TINT: Color = Color(0.95, 2.3, 4.6, 1.0)
 # Half of the 1280x720 view minus a margin, so a Special is fully visible before it attacks.
 const VIEW_HALF_EXTENTS: Vector2 = Vector2(600.0, 325.0)
 const STALL_SPEED_RATIO: float = 0.3
@@ -41,7 +43,7 @@ var current_hp: float = 28.0
 var is_dead: bool = false
 var stun_timer: float = 0.0
 var knocked_timer: float = 0.0
-var shock_mark_timer: float = 0.0
+var wired_timer: float = 0.0
 var freeze_timer: float = 0.0
 var overcharged_hit_timer: float = 0.0
 var burn_timer: float = 0.0
@@ -192,15 +194,8 @@ func drag_toward(point: Vector2, speed: float) -> void:
 	_knockback_velocity = offset.normalized() * minf(speed, offset.length() * 8.0)
 
 
-func apply_shock_mark(duration: float) -> void:
-	shock_mark_timer = duration
-
-
-## Spends the Shock Mark mark. Returns whether there was one.
-func consume_shock_mark() -> bool:
-	var was_marked: bool = shock_mark_timer > 0.0
-	shock_mark_timer = 0.0
-	return was_marked
+func apply_wire(duration: float) -> void:
+	wired_timer = maxf(wired_timer, duration)
 
 
 func can_deal_damage() -> bool:
@@ -259,7 +254,7 @@ func _physics_process(delta: float) -> void:
 	spawn_grace_timer = maxf(spawn_grace_timer - delta, 0.0)
 	stun_timer = maxf(stun_timer - delta, 0.0)
 	knocked_timer = maxf(knocked_timer - delta, 0.0)
-	shock_mark_timer = maxf(shock_mark_timer - delta, 0.0)
+	wired_timer = maxf(wired_timer - delta, 0.0)
 	freeze_timer = maxf(freeze_timer - delta, 0.0)
 	overcharged_hit_timer = maxf(overcharged_hit_timer - delta, 0.0)
 	modulate = FROZEN_TINT if freeze_timer > 0.0 else _get_status_tint()
@@ -285,8 +280,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _get_status_tint() -> Color:
-	if shock_mark_timer > 0.0:
-		return MARKED_TINT
+	if wired_timer > 0.0:
+		return WIRED_TINT
 	return BURNING_TINT if burn_timer > 0.0 else Color.WHITE
 
 
