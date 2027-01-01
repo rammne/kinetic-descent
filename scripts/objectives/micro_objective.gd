@@ -28,7 +28,7 @@ func _get_player() -> Player:
 
 func _set_progress(value: float) -> void:
 	var clamped: float = clampf(value, 0.0, 1.0)
-	if is_equal_approx(clamped, progress):
+	if clamped == progress:
 		return
 	progress = clamped
 	EventBus.objective_progress_changed.emit(progress)
