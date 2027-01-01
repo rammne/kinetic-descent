@@ -1,6 +1,6 @@
 extends Node
 ## Local leaderboard behind an async signal interface, so a Phase 2 online backend can
-## replace the storage without touching gameplay code (#23, GDD ง10).
+## replace the storage without touching gameplay code (#23, GDD ยง10).
 
 signal score_submitted(success: bool, entry: Dictionary)
 signal scores_fetched(mode: StringName, entries: Array[Dictionary])
