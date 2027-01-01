@@ -1,0 +1,71 @@
+extends TestSuite
+## A Daily Seed must give every player the same arenas, objectives and drafts (#22).
+
+const DAILY_SEED: int = 20260115
+const FLOORS: int = 10
+
+
+func _fingerprint(seed_value: int) -> Array:
+	RunState.start_new_run(seed_value)
+	var result: Array = []
+	for floor_index: int in range(1, FLOORS + 1):
+		var data: ArenaData = ArenaGenerator.generate_layout(seed_value, floor_index)
+		var plan: Dictionary = ObjectiveManager.plan_objective(data, RunState.make_stream_rng(ObjectiveManager.OBJECTIVE_RNG_SALT, floor_index))
+		var cards: Array[StringName] = []
+		for mod: OverclockResource in OverclockDB.draft(RunState.make_stream_rng(OverclockDB.DRAFT_RNG_SALT, floor_index), []):
+			cards.append(mod.id)
+		result.append([ArenaGenerator.layout_hash(data), plan, cards])
+	return result
+
+
+func test_same_seed_is_identical() -> void:
+	check_eq(_fingerprint(DAILY_SEED), _fingerprint(DAILY_SEED), "same seed, same run")
+
+
+func test_different_days_differ() -> void:
+	check(_fingerprint(DAILY_SEED) != _fingerprint(DAILY_SEED + 1), "next day is a different run")
+
+
+func test_daily_seed_format() -> void:
+	RunState.start_new_run(-1, true)
+	var now: Dictionary = Time.get_datetime_dict_from_system(true)
+	check_eq(str(RunState.run_seed), "%04d%02d%02d" % [now["year"], now["month"], now["day"]], "seed is the UTC date as YYYYMMDD")
+
+
+func test_gameplay_rolls_do_not_shift_the_run() -> void:
+	var clean: Array = _fingerprint(DAILY_SEED)
+	RunState.start_new_run(DAILY_SEED)
+	# Swarmers draw from floor_rng as they spawn, so how many appear depends on the player.
+	for _i: int in 37:
+		RunState.floor_rng.randf()
+	var cards: Array[StringName] = []
+	for mod: OverclockResource in OverclockDB.draft(RunState.make_stream_rng(OverclockDB.DRAFT_RNG_SALT, 1), []):
+		cards.append(mod.id)
+	check_eq(cards, clean[0][2], "draft ignores how many enemies spawned")
+
+
+func test_draft_is_valid_and_skips_owned() -> void:
+	var all: Array[OverclockResource] = OverclockDB.create_all()
+	for seed_value: int in 200:
+		RunState.start_new_run(seed_value)
+		var owned: Array[Resource] = [all[seed_value % 6], all[(seed_value + 1) % 6]]
+		var ids: Dictionary = {}
+		for mod: OverclockResource in OverclockDB.draft(RunState.make_stream_rng(OverclockDB.DRAFT_RNG_SALT), owned):
+			ids[mod.id] = true
+		if ids.size() != 3 or ids.has(all[seed_value % 6].id) or ids.has(all[(seed_value + 1) % 6].id):
+			check(false, "seed %d drafted %s" % [seed_value, ids.keys()])
+	var everything: Array[Resource] = []
+	everything.assign(all)
+	check_eq(OverclockDB.draft(RunState.make_stream_rng(1), everything).size(), 0, "nothing left once all are owned")
+
+
+func test_arena_sweep() -> void:
+	var fallbacks_before: int = ArenaGenerator.fallback_count
+	var mismatches: int = 0
+	for seed_value: int in 60:
+		for floor_index: int in range(1, 11):
+			var a: int = ArenaGenerator.layout_hash(ArenaGenerator.generate_layout(seed_value, floor_index))
+			var b: int = ArenaGenerator.layout_hash(ArenaGenerator.generate_layout(seed_value, floor_index))
+			mismatches += int(a != b)
+	check_eq(mismatches, 0, "600 layouts regenerate identically")
+	check_eq(ArenaGenerator.fallback_count, fallbacks_before, "no fallback layouts")
