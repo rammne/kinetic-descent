@@ -89,8 +89,9 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 
 ### 4.3 Active Reload
 - Triggered automatically on empty mag or manually via Reload button.
-- A crisp **diegetic arc** sweeps above the player over `1.1s`.
-- **Attack button**: A fresh attack click during a reload counts as the sweet-spot press. Clicks in the first `0.25s` are ignored so tap-firing the last round never jams the gun.
+- **Reticle**: Ammo and reload timing sit on the cursor (around the ship on touch). One tick per round; the last 25% turn orange, then crimson, with a number. The last 5 shots play a rising tick. A marker sweeps a wide bar over `1.1s`, and the sweet spot swells white while a press will land.
+- **Attack button**: A fresh attack click during a reload counts as the sweet-spot press.
+- **Forgiveness**: Presses in the first `0.3s` of a reload are ignored, so pressing Reload just as the mag runs dry never jams. Presses up to `0.04s` outside the sweet spot still hit, and a press within `0.15s` after a reload does not start another.
 - **Sweet-Spot Window (`0.42s – 0.62s`)**:
   - **Hit**: Instant reload completion + **Overcharged Rounds (`3.0s`)** → `+35%` fire rate, `+1` pierce, cyan tracer trails, crisp metallic chime.
   - **Miss (Early/Late)**: Brief `0.45s` jam stall with dull clunk sound (pure risk-reward).
@@ -221,6 +222,7 @@ Because the game uses **minimalist geometric shapes**, *game feel* is a first-cl
 | **Shove (contact)** | `43–75ms`, by enemies hit | In-world: squashed bodies and contact stars held through the hitstop | `6–12px` directional kick | Skid streaks behind each enemy, zoom punch up to `1.05` | Body slam layered on the air blast |
 | **Swarmer Kill** | `0ms` | No | `2px` | The body breaks apart along the killing shot, and the pieces stay on the floor | Pitch-escalating chime (scales with combo) |
 | **Active Reload Hit** | `20ms` | Subtle cyan flash | `3px` | Radial cyan ring burst | Sharp metallic *clack-zing!* |
+| **Last 5 Rounds** | — | — | — | Reticle ticks stick out, orange then crimson, with a count | Tick rising in pitch, low clunk when dry |
 | **Perfect Parry** | **`60ms`** | **Two held B&W poses (`33ms` each) with speed lines** | **`10px` directional kick** | Shockwave ring + sparks + brief radial zoom punch (`1.0 → 1.06`) | Heavy resonant metallic *CLANG* + sub-bass drop |
 | **Elite / Special Kill** | `40ms` | One held pose in the Special's color | `7px` | Geometric shatter + lingering floor scar | Deep synth crunch + Overdrive swell |
 | **Player Hit** | `50ms` | Red teeth on the screen edge facing the attacker | `12px` | Armor-segment shatter particles | Low-pass muffle (0.4s) + glass/shield crack |
