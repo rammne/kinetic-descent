@@ -29,6 +29,7 @@ const TIER_COLORS: Array[Color] = [
 ]
 
 const CALLOUT_HOLD_DURATION: float = 0.55
+const COLOR_FUSION: Color = Color(1.0, 0.86, 0.3)
 const CALLOUT_FADE_DURATION: float = 0.28
 const SCORE_DELTA_DURATION: float = 0.85
 const DAMAGE_FLASH_DURATION: float = 0.22
@@ -192,6 +193,8 @@ func _connect_event_bus() -> void:
 		EventBus.score_changed.connect(_on_score_changed)
 	if not EventBus.floor_descended.is_connected(_on_floor_descended):
 		EventBus.floor_descended.connect(_on_floor_descended)
+	if not EventBus.overclock_fused.is_connected(_on_overclock_fused):
+		EventBus.overclock_fused.connect(_on_overclock_fused)
 	if not EventBus.run_started.is_connected(_on_run_started):
 		EventBus.run_started.connect(_on_run_started)
 	if not EventBus.ammo_changed.is_connected(_on_ammo_changed):
@@ -217,6 +220,8 @@ func _disconnect_event_bus() -> void:
 		EventBus.score_changed.disconnect(_on_score_changed)
 	if EventBus.floor_descended.is_connected(_on_floor_descended):
 		EventBus.floor_descended.disconnect(_on_floor_descended)
+	if EventBus.overclock_fused.is_connected(_on_overclock_fused):
+		EventBus.overclock_fused.disconnect(_on_overclock_fused)
 	if EventBus.run_started.is_connected(_on_run_started):
 		EventBus.run_started.disconnect(_on_run_started)
 	if EventBus.ammo_changed.is_connected(_on_ammo_changed):
@@ -693,6 +698,10 @@ func _on_overdrive_changed(multiplier: float, tier: int) -> void:
 
 func _on_score_changed(total_score: int, delta: int, _reason: StringName) -> void:
 	set_score(total_score, delta)
+
+
+func _on_overclock_fused(fusion: Dictionary, _position: Vector2) -> void:
+	show_callout("FUSION: %s" % (fusion["name"] as String).to_upper(), COLOR_FUSION)
 
 
 func _on_floor_descended(new_floor: int) -> void:
