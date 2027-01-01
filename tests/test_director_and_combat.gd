@@ -406,23 +406,23 @@ func test_browser_mouse_events_do_not_break_touch() -> void:
 	Input.action_release(&"fire")
 	check_eq(player.weapon.get_current_ammo(), ammo, "moving does not fire the gun")
 
-	# The aim thumb drags. Browsers also send a mouse move that looks real.
-	var aim := InputEventScreenTouch.new()
-	aim.pressed = true
-	aim.index = 1
-	aim.position = touch.get_right_stick_rest_center()
-	touch._input(aim)
+	# Both thumbs work. Browsers also send a mouse move that looks real.
+	var attack := InputEventScreenTouch.new()
+	attack.pressed = true
+	attack.index = 1
+	attack.position = touch.get_button_center(&"attack")
+	touch._input(attack)
 	var mouse := InputEventMouseMotion.new()
 	mouse.device = 32
 	touch._input(mouse)
 	var drag := InputEventScreenDrag.new()
-	drag.index = 1
-	drag.position = aim.position + Vector2(0.0, -touch.get_stick_radius())
+	drag.index = 0
+	drag.position = down.position + Vector2(0.0, -touch.get_stick_radius())
 	touch._input(drag)
 	await wait_seconds(0.3)
-	check(touch.is_touch_visible() and touch.is_virtual_firing(), "the sticks keep hold of both thumbs")
+	check(touch.is_touch_visible() and touch.is_virtual_firing(), "the controls keep hold of both thumbs")
 	check(player.aim_direction.dot(Vector2.UP) > 0.99, "the gun follows the stick, not the finger position")
-	check(player.weapon.get_current_ammo() < ammo, "the aim stick fires")
+	check(player.weapon.get_current_ammo() < ammo, "Attack fires")
 
 	# Both thumbs up and a pause: now it really is a mouse.
 	for index: int in 2:
@@ -434,14 +434,14 @@ func test_browser_mouse_events_do_not_break_touch() -> void:
 	check(not touch.is_touch_visible() and not TouchInput.active, "a real mouse hides the touch controls")
 
 
-func test_aim_thumb_tap_hits_active_reload_and_never_jams() -> void:
+func test_attack_press_hits_active_reload_and_never_jams() -> void:
 	var player := spawn_player()
 	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
 	await wait_physics(2)
 	var weapon := player.weapon
 	var tap := InputEventScreenTouch.new()
 	tap.pressed = true
-	tap.position = touch.get_right_stick_rest_center()
+	tap.position = touch.get_button_center(&"attack")
 	var lift := InputEventScreenTouch.new()
 	for elapsed: float in [0.1, 0.35, 0.5]:
 		weapon._overcharge_timer = 0.0
@@ -456,7 +456,7 @@ func test_aim_thumb_tap_hits_active_reload_and_never_jams() -> void:
 
 func test_touch_buttons_are_big_and_do_not_overlap() -> void:
 	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
-	var ids: Array[StringName] = [&"shove", &"dash", &"reload"]
+	var ids: Array[StringName] = [&"attack", &"shove", &"dash", &"reload"]
 	check(touch.get_button_radius(&"reload") >= touch.get_button_radius(&"dash"), "Reload is no harder to hit than Dash")
 	for i: int in ids.size():
 		for j: int in range(i + 1, ids.size()):
@@ -473,26 +473,52 @@ func test_menu_fits_on_screen() -> void:
 	check(not (menu.get_node("Center/Column/Title") as Label).text.contains("\r"), "the title has no stray line break")
 
 
-func test_shove_hits_enemies_behind_without_turning() -> void:
+func test_left_stick_turns_the_ship_and_attack_only_fires() -> void:
 	var player := spawn_player()
+	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
+	touch.set_touch_visible(true)
+	await wait_physics(2)
+	var ammo: int = player.weapon.get_current_ammo()
+	var thumb := InputEventScreenTouch.new()
+	thumb.pressed = true
+	thumb.position = touch.get_left_stick_rest_center()
+	touch._input(thumb)
+	var drag := InputEventScreenDrag.new()
+	drag.position = thumb.position + Vector2(-touch.get_stick_radius(), 0.0)
+	touch._input(drag)
+	await wait_physics(2)
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "the ship faces where the left stick points")
+	check_eq(player.weapon.get_current_ammo(), ammo, "turning does not fire")
+
+	var attack := InputEventScreenTouch.new()
+	attack.pressed = true
+	attack.index = 1
+	attack.position = touch.get_button_center(&"attack")
+	touch._input(attack)
+	var slide := InputEventScreenDrag.new()
+	slide.index = 1
+	slide.position = attack.position + Vector2(60.0, -60.0)
+	touch._input(slide)
+	await wait_seconds(0.3)
+	check(player.weapon.get_current_ammo() < ammo, "holding Attack fires")
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "sliding on Attack does not turn the ship")
+
+	thumb.pressed = false
+	touch._input(thumb)
+	await wait_physics(2)
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "the ship keeps its facing when the stick is let go")
+
+
+func test_shove_is_a_cone_in_front() -> void:
+	var player := spawn_player()
+	var front := spawn("res://scenes/enemies/swarmer.tscn", Vector2(55, 0)) as EnemyBase
 	var behind := spawn("res://scenes/enemies/swarmer.tscn", Vector2(-55, 0)) as EnemyBase
-	var beside := spawn("res://scenes/enemies/swarmer.tscn", Vector2(0, 60)) as EnemyBase
+	front.set_physics_process(false)
 	behind.set_physics_process(false)
-	beside.set_physics_process(false)
 	await wait_physics(2)
 	player.perform_shove_parry(Vector2.RIGHT)
-	check(behind.shoved_timer > 0.0, "an enemy directly behind is shoved")
-	check(beside.shoved_timer > 0.0, "an enemy to the side is shoved")
-	check(player._active_shove_direction.dot(Vector2.LEFT) > 0.99, "the swing leans toward the nearest enemy")
-	check(player.aim_direction.dot(Vector2.RIGHT) > 0.99, "the ship keeps aiming forward")
-
-
-func test_parry_sends_things_along_the_aim_or_straight_back() -> void:
-	var player := spawn_player()
-	await wait_physics(2)
-	player._shove_aim = Vector2.RIGHT
-	check_eq(player._get_parry_direction(Vector2.from_angle(0.6)), Vector2.RIGHT, "a threat in front follows the aim")
-	check_eq(player._get_parry_direction(Vector2.LEFT), Vector2.LEFT, "a threat from behind goes straight back")
+	check(front.shoved_timer > 0.0, "an enemy in front is shoved")
+	check(behind.shoved_timer <= 0.0, "an enemy behind is not")
 
 
 func test_results_screen_receives_taps_after_death() -> void:
