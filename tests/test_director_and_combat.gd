@@ -471,3 +471,60 @@ func test_menu_fits_on_screen() -> void:
 	var column: Rect2 = (menu.get_node("Center/Column") as Control).get_global_rect()
 	check(column.position.y >= 0.0 and column.end.y <= menu.size.y, "title and every button fit (%s in %s)" % [column, menu.size])
 	check(not (menu.get_node("Center/Column/Title") as Label).text.contains("\r"), "the title has no stray line break")
+
+
+func test_shove_hits_enemies_behind_without_turning() -> void:
+	var player := spawn_player()
+	var behind := spawn("res://scenes/enemies/swarmer.tscn", Vector2(-55, 0)) as EnemyBase
+	var beside := spawn("res://scenes/enemies/swarmer.tscn", Vector2(0, 60)) as EnemyBase
+	behind.set_physics_process(false)
+	beside.set_physics_process(false)
+	await wait_physics(2)
+	player.perform_shove_parry(Vector2.RIGHT)
+	check(behind.shoved_timer > 0.0, "an enemy directly behind is shoved")
+	check(beside.shoved_timer > 0.0, "an enemy to the side is shoved")
+	check(player._active_shove_direction.dot(Vector2.LEFT) > 0.99, "the swing leans toward the nearest enemy")
+	check(player.aim_direction.dot(Vector2.RIGHT) > 0.99, "the ship keeps aiming forward")
+
+
+func test_parry_sends_things_along_the_aim_or_straight_back() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	player._shove_aim = Vector2.RIGHT
+	check_eq(player._get_parry_direction(Vector2.from_angle(0.6)), Vector2.RIGHT, "a threat in front follows the aim")
+	check_eq(player._get_parry_direction(Vector2.LEFT), Vector2.LEFT, "a threat from behind goes straight back")
+
+
+func test_results_screen_receives_taps_after_death() -> void:
+	var player := spawn_player()
+	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
+	touch.set_touch_visible(true)
+	await wait_physics(2)
+	EventBus.player_died.emit()
+	var tap := InputEventScreenTouch.new()
+	tap.pressed = true
+	tap.position = touch.get_left_stick_rest_center()
+	touch._input(tap)
+	check(not touch.is_touch_visible() and touch._move_touch_id == -1, "the sticks ignore taps after death")
+	EventBus.run_started.emit(1, false)
+	check(touch.is_touch_visible(), "the controls return on retry")
+	touch._input(tap)
+	check(touch._move_touch_id != -1, "and work again")
+	check(player != null, "player alive in scene")
+
+
+func test_touch_camera_keeps_the_ship_centered_at_the_walls() -> void:
+	var main := spawn("res://scenes/main.tscn") as Node2D
+	RunState.start_new_run(5, false)
+	await wait_physics(3)
+	var player := main.get_node("Player") as Player
+	var camera := main.get_node("Camera2D") as Camera2D
+	for touch: bool in [true, false]:
+		TouchInput.active = touch
+		player.global_position = Vector2(1700, 1060)
+		await wait_physics(3)
+		camera.reset_smoothing()
+		camera.force_update_scroll()
+		var drift: float = camera.get_screen_center_position().distance_to(player.global_position)
+		check((drift < 20.0) == touch, "touch=%s: ship is %.0fpx from the center" % [touch, drift])
+	TouchInput.reset()
