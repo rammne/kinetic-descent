@@ -198,8 +198,6 @@ func _connect_event_bus() -> void:
 		EventBus.ammo_changed.connect(_on_ammo_changed)
 	if not EventBus.reload_progress_changed.is_connected(_on_reload_progress_changed):
 		EventBus.reload_progress_changed.connect(_on_reload_progress_changed)
-	if not EventBus.parry_landed.is_connected(_on_parry_landed):
-		EventBus.parry_landed.connect(_on_parry_landed)
 	if not EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
 		EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
 	_signals_connected = true
@@ -225,8 +223,6 @@ func _disconnect_event_bus() -> void:
 		EventBus.ammo_changed.disconnect(_on_ammo_changed)
 	if EventBus.reload_progress_changed.is_connected(_on_reload_progress_changed):
 		EventBus.reload_progress_changed.disconnect(_on_reload_progress_changed)
-	if EventBus.parry_landed.is_connected(_on_parry_landed):
-		EventBus.parry_landed.disconnect(_on_parry_landed)
 	if EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
 		EventBus.active_reload_triggered.disconnect(_on_active_reload_triggered)
 	_signals_connected = false
@@ -727,10 +723,6 @@ func _on_ammo_changed(current: int, max_ammo: int, overcharged: bool) -> void:
 func _on_reload_progress_changed(_progress: float, active: bool, _sweet_spot_start: float, _sweet_spot_end: float) -> void:
 	if not active:
 		_is_reload_jammed = false
-
-
-func _on_parry_landed(_position: Vector2, _direction: Vector2, _parried_target: Node) -> void:
-	show_callout("PERFECT PARRY!", COLOR_CYAN)
 
 
 func _on_active_reload_triggered(result: StringName) -> void:

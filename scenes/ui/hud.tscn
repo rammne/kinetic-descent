@@ -338,7 +338,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_fonts/font = ExtResource("display_font")
 theme_override_font_sizes/font_size = 20
-text = "PERFECT PARRY!"
+text = "OVERCHARGED!"
 horizontal_alignment = 1
 vertical_alignment = 1
 
