@@ -271,7 +271,7 @@ func test_landed_reload_pushes_nearby_enemies_back() -> void:
 	check(far.knocked_timer <= 0.0, "an enemy out of reach is not pushed")
 	await wait_seconds(0.55)
 	for enemy: EnemyBase in ring:
-		check_near(enemy.global_position.length(), 130.0, "pushed about 90px outward", 12.0)
+		check_near(enemy.global_position.length(), 170.0, "pushed about 130px outward", 12.0)
 	check_near(ring[0].current_hp, ring[0].max_hp, "the push deals no damage")
 
 

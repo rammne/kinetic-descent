@@ -12,8 +12,8 @@ const OVERDRIVE_SPEED_BONUS: Array[float] = [0.0, 0.04, 0.08, 0.12, 0.15]
 
 
 ## A landed Active Reload throws nearby enemies back, which is how the player breaks a surround.
-const SHOCKWAVE_RADIUS: float = 120.0
-const SHOCKWAVE_DISTANCE: float = 90.0
+const SHOCKWAVE_RADIUS: float = 150.0
+const SHOCKWAVE_DISTANCE: float = 130.0
 ## Shorter than emptying any magazine, so only tapping out one-shot reloads can run into it.
 const SHOCKWAVE_COOLDOWN: float = 1.5
 const RECOIL_PIXELS: float = 4.0
