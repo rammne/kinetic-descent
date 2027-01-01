@@ -22,6 +22,10 @@ const PLAYHEAD_OVERHANG: float = 8.0
 const POP_DURATION: float = 0.1
 const RESULT_DURATION: float = 0.2
 
+## Room kept beside the bar for the reload streak.
+const STREAK_WIDTH: float = 62.0
+const STREAK_LOST_DURATION: float = 0.7
+
 ## The cue comes this long before the sweet spot, so a press in reaction to it lands inside.
 const CUE_LEAD: float = 0.1
 const CUE_VIBRATION_MS: int = 35
@@ -42,6 +46,9 @@ var _player: Player = null
 var _reload_age: float = 0.0
 var _result_timer: float = 0.0
 var _cue_played: bool = false
+var _streak_pop_timer: float = 0.0
+var _lost_streak: int = 0
+var _lost_streak_timer: float = 0.0
 
 @onready var _canvas: Node2D = $Canvas
 
@@ -51,6 +58,8 @@ func _ready() -> void:
 	_canvas.visible = false
 	_canvas.draw.connect(_on_draw)
 	EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
+	EventBus.reload_streak_changed.connect(_on_reload_streak_changed)
+	EventBus.run_started.connect(func(_run_seed: int, _is_daily: bool) -> void: _lost_streak_timer = 0.0)
 
 
 func _exit_tree() -> void:
@@ -71,6 +80,8 @@ func _process(delta: float) -> void:
 	_reload_age = _reload_age + delta if _player.weapon.is_reloading() else 0.0
 	_update_cue(_player.weapon)
 	_result_timer = maxf(_result_timer - delta, 0.0)
+	_streak_pop_timer = maxf(_streak_pop_timer - delta, 0.0)
+	_lost_streak_timer = maxf(_lost_streak_timer - delta, 0.0)
 	_canvas.queue_redraw()
 
 
@@ -78,6 +89,15 @@ func _on_active_reload_triggered(result: StringName) -> void:
 	_result_timer = RESULT_DURATION if result == &"hit" else 0.0
 	if result == &"miss":
 		_vibrate(JAM_VIBRATION_MS)
+
+
+func _on_reload_streak_changed(streak: int, previous: int) -> void:
+	if streak > 0:
+		_streak_pop_timer = RESULT_DURATION
+		_lost_streak_timer = 0.0
+	elif previous > 1:
+		_lost_streak = previous
+		_lost_streak_timer = STREAK_LOST_DURATION
 
 
 ## Sound and vibration just before the sweet spot, so it can be hit without watching the bar.
@@ -113,13 +133,14 @@ func _on_draw() -> void:
 		_draw_reload_bar(weapon, Vector2.ZERO)
 	else:
 		_draw_ammo(weapon)
+	_draw_streak()
 	_canvas.draw_set_transform(Vector2.ZERO)
 
 
 ## Under the ship, or above it near the bottom edge. Always fully on screen.
 func _place_bar(ship: Vector2, ui_scale: float = 1.0) -> Vector2:
 	var view: Vector2 = _canvas.get_viewport_rect().size
-	var half: Vector2 = BAR_SIZE * 0.5 * ui_scale + Vector2(SCREEN_MARGIN, SCREEN_MARGIN)
+	var half: Vector2 = (BAR_SIZE * 0.5 + Vector2(STREAK_WIDTH, 0.0)) * ui_scale + Vector2(SCREEN_MARGIN, SCREEN_MARGIN)
 	var y: float = ship.y + SHIP_DROP * ui_scale
 	if y > view.y - half.y:
 		y = ship.y - SHIP_DROP * ui_scale
@@ -208,6 +229,25 @@ func _draw_reload_bar(weapon: WeaponPulseCarbine, center: Vector2) -> void:
 	)
 	_canvas.draw_rect(playhead.grow(3.0), INK)
 	_canvas.draw_rect(playhead, CRIMSON if jammed else (CYAN if is_live else WHITE))
+
+
+## "x3" left of the bar from the second hit on. A lost streak hangs there in crimson, struck out.
+func _draw_streak() -> void:
+	var lost: bool = _lost_streak_timer > 0.0
+	var streak: int = _lost_streak if lost else RunState.reload_streak
+	if streak < 2:
+		return
+	var at_max: bool = streak >= RunState.RELOAD_STREAK_MAX
+	var color: Color = CRIMSON if lost else (WHITE if at_max else CYAN)
+	var font_size: int = 42 if _streak_pop_timer > 0.0 else 32
+	var text: String = "x%d" % streak
+	var width: float = UiKit.DISPLAY_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var origin := Vector2(-BAR_SIZE.x * 0.5 - 12.0 - width, float(font_size) * 0.36)
+	_canvas.draw_string_outline(UiKit.DISPLAY_FONT, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 10, INK)
+	_canvas.draw_string(UiKit.DISPLAY_FONT, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	if lost:
+		_canvas.draw_line(Vector2(origin.x - 5.0, 0.0), Vector2(origin.x + width + 5.0, 0.0), INK, 9.0)
+		_canvas.draw_line(Vector2(origin.x - 4.0, 0.0), Vector2(origin.x + width + 4.0, 0.0), CRIMSON, 4.0)
 
 
 func _centered(center: Vector2, size: Vector2) -> Rect2:
