@@ -57,6 +57,10 @@ func apply_knockback(impulse: Vector2) -> void:
 	super.apply_knockback(impulse * KNOCKBACK_RESISTANCE)
 
 
+func drag_toward(point: Vector2, speed: float) -> void:
+	super.drag_toward(point, speed * KNOCKBACK_RESISTANCE)
+
+
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return

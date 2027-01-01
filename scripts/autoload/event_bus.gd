@@ -12,6 +12,7 @@ signal player_died
 
 # --- Enemies & AI Director ---
 signal enemy_spawned(enemy: Node, archetype: StringName)
+signal enemy_shot(enemy: Node, shot: Node)
 signal enemy_died(enemy: Node, archetype: StringName, position: Vector2, base_points: int)
 signal enemy_telegraph_started(enemy: Node, archetype: StringName, duration: float)
 signal director_state_changed(new_state: StringName, stress_score: float)

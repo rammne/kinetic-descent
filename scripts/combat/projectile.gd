@@ -18,6 +18,7 @@ const MAX_TRAIL_POINTS_NORMAL: int = 5
 const MAX_TRAIL_POINTS_OVERCHARGED: int = 8
 
 const GROUP_NAME: StringName = &"projectiles"
+const SEEK_TURN_RATE: float = 14.0
 
 const COLOR_PLAYER_NORMAL: Color = Color(0.88, 0.98, 1.0, 1.0)
 const COLOR_PLAYER_NORMAL_TRAIL: Color = Color(0.55, 0.92, 1.0, 0.45)
@@ -33,9 +34,17 @@ const COLOR_ENEMY_TRAIL: Color = Color(0.486275, 0.988235, 0.0, 0.55)
 @export var lifetime: float = 2.0
 @export var is_overcharged: bool = false
 
+## The shot whose damage is being dealt right now, so kill effects can tell what fired it.
+static var _striking: Projectile = null
+
+## How many times this shot came out of a split. Zero for shots from the gun.
+var split_generation: int = 0
+var seek_target: EnemyBase = null
+
 var direction: Vector2 = Vector2.RIGHT
 
 var _hit_ids: Dictionary = {}
+var _last_hit_id: int = 0
 var _destroyed: bool = false
 var _trail_points: PackedVector2Array = PackedVector2Array()
 var _max_trail_points: int = MAX_TRAIL_POINTS_NORMAL
@@ -63,12 +72,28 @@ func _physics_process(delta: float) -> void:
 	if _trail_points.is_empty():
 		_append_trail_point(global_position)
 
+	_seek(delta)
 	global_position += direction * speed * delta
 	_append_trail_point(global_position)
 
 	lifetime -= delta
 	if lifetime <= 0.0:
 		_destroy(false, false)
+
+
+## The shot that is killing `enemy`, or null when something else did. Only valid during its death.
+static func get_killer(enemy: Node) -> Projectile:
+	if _striking != null and _striking._last_hit_id == enemy.get_instance_id():
+		return _striking
+	return null
+
+
+func _seek(delta: float) -> void:
+	if not is_instance_valid(seek_target) or seek_target.is_dead:
+		return
+	var wanted: float = global_position.direction_to(seek_target.global_position).angle()
+	direction = Vector2.from_angle(rotate_toward(direction.angle(), wanted, SEEK_TURN_RATE * delta))
+	rotation = direction.angle()
 
 
 func initialize(
@@ -166,7 +191,11 @@ func _handle_player_projectile_hit(target: Node) -> void:
 		var dealt: float = damage * multiplier
 		if is_overcharged:
 			enemy.overcharged_hit_timer = EnemyBase.OVERCHARGED_HIT_WINDOW
+		EventBus.enemy_shot.emit(enemy, self)
+		_last_hit_id = target_id
+		_striking = self
 		enemy.take_damage(dealt, direction, multiplier > 1.0)
+		_striking = null
 		var flash_target: Node = enemy if is_instance_valid(enemy) and not enemy.is_dead else null
 		JuiceManager.trigger_bullet_hit(hit_pos, direction, flash_target)
 
