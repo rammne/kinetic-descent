@@ -17,6 +17,16 @@ shape = SubResource("CircleShape2D_pouncer")
 color = Color(1, 0.117647, 0.337255, 1)
 polygon = PackedVector2Array(18, 0, -12, -11, -6, 0, -12, 11)
 
+[node name="Facet" type="Polygon2D" parent="Visual"]
+use_parent_material = true
+color = Color(0, 0, 0, 0.38)
+polygon = PackedVector2Array(18, 0, -6, 0, -12, 11)
+
+[node name="Eye" type="Polygon2D" parent="Visual"]
+use_parent_material = true
+color = Color(1, 1, 1, 0.95)
+polygon = PackedVector2Array(9, -2.5, 13, 0, 9, 2.5, 4, 0)
+
 [node name="TelegraphLine" type="Line2D" parent="."]
 visible = false
 points = PackedVector2Array(0, 0, 240, 0)

@@ -60,7 +60,7 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 | **Aim & Shoot** | Right virtual joystick (auto-fires past 40% drag; tap-aim optional) | Mouse cursor + `LMB` | Precision 360° aiming & firing |
 | **Shove-Parry** | Large primary right-thumb button (bottom-right) | `RMB` or `E` | Frontal knockback cone + 150ms Parry window |
 | **Dash** | Secondary right-thumb button (above-left of Shove) | `Space` or `Shift` | Directional burst along move vector with i-frames |
-| **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading) | `R` | Triggers reload / hits Active Reload sweet-spot |
+| **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading) | `R` (start) · `R` or `LMB` (sweet-spot) | Triggers reload / hits Active Reload sweet-spot |
 
 ### Mobile Input Forgiveness (Skill-Friendly, Never Frustrating)
 - **Input Buffering (100ms)**: Pressing Dash or Shove-Parry slightly before cooldown finishes executes immediately on frame 0.
@@ -82,7 +82,7 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 - **Perfect Parry (`150ms` active window)**:
   - **Triggers against**: Pouncer mid-lunge, Spitter acid orb, Bulwark slam shockwave.
   - **Payoff**:
-    1. **60ms Hitstop** + **1-frame high-contrast Impact Frame**.
+    1. **60ms Hitstop** + **two-pose high-contrast Impact Frame**.
     2. **Projectile**: Reflected at `1.8x` speed, `3.0x` damage, pierces Swarmers, explodes on impact.
     3. **Melee Special (Pouncer)**: Stunned for `1.5s`, launched backward into its own horde like a bowling ball.
     4. **Resource Refund**: Instant Dash reset, `+25%` magazine refill, and `+0.75x` Overdrive spike.
@@ -90,6 +90,7 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 ### 4.3 Active Reload
 - Triggered automatically on empty mag or manually via Reload button.
 - A crisp **diegetic arc** sweeps above the player over `1.1s`.
+- **Attack button**: A fresh attack click during a reload counts as the sweet-spot press. Clicks in the first `0.25s` are ignored so tap-firing the last round never jams the gun.
 - **Sweet-Spot Window (`0.42s – 0.62s`)**:
   - **Hit**: Instant reload completion + **Overcharged Rounds (`3.0s`)** → `+35%` fire rate, `+1` pierce, cyan tracer trails, crisp metallic chime.
   - **Miss (Early/Late)**: Brief `0.45s` jam stall with dull clunk sound (pure risk-reward).
@@ -204,20 +205,25 @@ After `25s` of combat on a floor (or `25` kills), an in-arena objective activate
 Because the game uses **minimalist geometric shapes**, *game feel* is a first-class system (`JuiceManager`), not an afterthought.
 
 ### Visual Palette & Contrast
-- **Floor**: Deep charcoal-slate (`#0D1017`) with subtle dark grid lines (`#161C28`) so bright entities pop effortlessly on mobile OLED/LCD screens.
+- **Direction**: Hard-edged and inked. Solid shapes, held poses and hard offset shadows. Effects shrink, break apart or cut out; they do not fade, blur or glow into place.
+- **Floor**: Dark painted deck plates with a stenciled floor number and hazard striping. Five dark palettes cycle by floor so each descent looks different, and bright entities still pop on mobile OLED/LCD screens.
+- **Type**: Barlow Condensed (SIL OFL), Extra Bold Italic for numbers and titles.
+- **Screen flashes**: Full-screen impact frames never repeat within `0.4s` and can be turned off in the menu.
 - **Player**: Crisp pure white + electric cyan accent (`#FFFFFF` / `#00F5FF`).
 - **Enemy Telegraphs**: Pure white flash + bright silhouette rim (`#FFFFFF`) 0.5s before any parryable attack.
-- **2D Glow**: Subtle `WorldEnvironment` glow (`intensity: 0.4`, `bloom: 0.15`) tuned for `gl_compatibility` mobile performance.
+- **2D Glow**: Only near-white pixels glow (`hdr_threshold: 0.82`, `bloom: 0`), so dark floors stay dark at every Overdrive tier.
 
 ### Juice Checklist (Mandatory for MVP)
 | Feedback Event | Hitstop | Impact Frame | Camera Shake | Particles / Decals | Audio Cue |
 |---|---|---|---|---|---|
-| **Bullet Hit** | `0ms` | No | `1px` micro | Directional sparks + 50ms white hit-flash shader | Crisp percussive tick |
-| **Swarmer Kill** | `0ms` | No | `2px` | Triangle shards burst + persistent dark-orange floor scorch decal | Pitch-escalating chime (scales with combo) |
+| **Bullet Hit** | `0ms` | No | `1px` micro | Contact star + sparks + body squash + 50ms white hit-flash shader | Crisp percussive tick |
+| **Shove (air)** | `0ms` | No | `2px` | Inked crescent swing + player lunge | Air blast |
+| **Shove (contact)** | `43–75ms`, by enemies hit | In-world: squashed bodies and contact stars held through the hitstop | `6–12px` directional kick | Skid streaks behind each enemy, zoom punch up to `1.05` | Body slam layered on the air blast |
+| **Swarmer Kill** | `0ms` | No | `2px` | The body breaks apart along the killing shot, and the pieces stay on the floor | Pitch-escalating chime (scales with combo) |
 | **Active Reload Hit** | `20ms` | Subtle cyan flash | `3px` | Radial cyan ring burst | Sharp metallic *clack-zing!* |
-| **Perfect Parry** | **`60ms`** | **1-frame inverted B&W flash** | **`10px` directional kick** | Shockwave ring + sparks + brief radial zoom punch (`1.0 → 1.06`) | Heavy resonant metallic *CLANG* + sub-bass drop |
-| **Elite / Special Kill** | `40ms` | Brief highlight flash | `7px` | Geometric shatter + lingering floor scar | Deep synth crunch + Overdrive swell |
-| **Player Hit** | `50ms` | Brief red vignette | `12px` | Armor-segment shatter particles | Low-pass muffle (0.4s) + glass/shield crack |
+| **Perfect Parry** | **`60ms`** | **Two held B&W poses (`33ms` each) with speed lines** | **`10px` directional kick** | Shockwave ring + sparks + brief radial zoom punch (`1.0 → 1.06`) | Heavy resonant metallic *CLANG* + sub-bass drop |
+| **Elite / Special Kill** | `40ms` | One held pose in the Special's color | `7px` | Geometric shatter + lingering floor scar | Deep synth crunch + Overdrive swell |
+| **Player Hit** | `50ms` | Red teeth on the screen edge facing the attacker | `12px` | Armor-segment shatter particles | Low-pass muffle (0.4s) + glass/shield crack |
 
 ---
 

@@ -3,6 +3,8 @@ extends Node2D
 ## Pulse Carbine with Active Reload state machine, Overcharged rounds,
 ## diegetic overhead arc, and lightweight muzzle flash (Issue #06).
 
+signal fired
+
 enum ReloadState {
 	READY,
 	RELOADING,
@@ -10,8 +12,10 @@ enum ReloadState {
 }
 
 const WEAPON_RNG_SALT: int = 0x5EED42
+## Attack clicks this early in a reload are leftovers from tap-firing, not an attempt.
+const ATTACK_RELOAD_GRACE: float = 0.25
 const ARC_OFFSET: Vector2 = Vector2(0.0, -30.0)
-const ARC_RADIUS: float = 20.0
+const ARC_RADIUS: float = 24.0
 const ARC_START_ANGLE: float = -PI * 0.85
 const ARC_END_ANGLE: float = -PI * 0.15
 const ARC_SEGMENTS: int = 24
@@ -91,7 +95,9 @@ class ActiveReloadArc extends Node2D:
 
 			var ss_a0: float = lerpf(ARC_START_ANGLE, ARC_END_ANGLE, clampf(ss_start_norm, 0.0, 1.0))
 			var ss_a1: float = lerpf(ARC_START_ANGLE, ARC_END_ANGLE, clampf(ss_end_norm, 0.0, 1.0))
-			draw_arc(Vector2.ZERO, ARC_RADIUS, ss_a0, ss_a1, maxi(int(ARC_SEGMENTS * 0.5), 6), ARC_SWEET_SPOT_COLOR, 5.5, true)
+			# The window swells and turns white while a press would land.
+			var is_live: bool = not jammed and progress >= ss_start_norm and progress <= ss_end_norm
+			draw_arc(Vector2.ZERO, ARC_RADIUS, ss_a0, ss_a1, maxi(int(ARC_SEGMENTS * 0.5), 6), Color.WHITE if is_live else ARC_SWEET_SPOT_COLOR, 11.0 if is_live else 6.0, true)
 
 			var clamped_prog: float = clampf(progress, 0.0, 1.0)
 			var prog_angle: float = lerpf(ARC_START_ANGLE, ARC_END_ANGLE, clamped_prog)
@@ -131,11 +137,13 @@ func _setup_visuals() -> void:
 	_muzzle_flash.z_index = 15
 	_muzzle_flash.top_level = true
 	_muzzle_flash.polygon = PackedVector2Array([
-		Vector2(0, -5),
-		Vector2(14, -2),
-		Vector2(18, 0),
-		Vector2(14, 2),
-		Vector2(0, 5),
+		Vector2(-2, -3),
+		Vector2(5, -12),
+		Vector2(8, -4),
+		Vector2(26, 0),
+		Vector2(8, 3),
+		Vector2(3, 9),
+		Vector2(-2, 3),
 	])
 	_muzzle_flash.color = MUZZLE_FLASH_NORMAL_COLOR
 	add_child(_muzzle_flash)
@@ -244,8 +252,6 @@ func _update_visuals(delta: float) -> void:
 		_muzzle_flash_timer = maxf(_muzzle_flash_timer - delta, 0.0)
 		if _muzzle_flash_timer <= 0.0:
 			_muzzle_flash.visible = false
-		else:
-			_muzzle_flash.modulate.a = clampf(_muzzle_flash_timer / MUZZLE_FLASH_DURATION, 0.0, 1.0)
 
 
 func _sync_arc_transform() -> void:
@@ -268,7 +274,10 @@ func _trigger_muzzle_flash(spawn_pos: Vector2, shot_dir: Vector2) -> void:
 	_muzzle_flash.global_rotation = shot_dir.angle()
 	var overcharged: bool = is_overcharged()
 	_muzzle_flash.color = MUZZLE_FLASH_OVERCHARGED_COLOR if overcharged else MUZZLE_FLASH_NORMAL_COLOR
-	_muzzle_flash.scale = Vector2(1.25, 1.25) if overcharged else Vector2.ONE
+	# Mirrored and resized every shot so rapid fire never looks like one repeated sprite.
+	# Uses the global RNG: `_rng` drives seeded bullet spread and must not be disturbed.
+	var size: float = randf_range(0.75, 1.15) * (1.3 if overcharged else 1.0)
+	_muzzle_flash.scale = Vector2(size, size if randf() < 0.5 else -size)
 	_muzzle_flash.modulate.a = 1.0
 	_muzzle_flash.visible = true
 	_muzzle_flash_timer = MUZZLE_FLASH_DURATION
@@ -354,12 +363,19 @@ func try_fire() -> bool:
 	_current_ammo -= 1
 	_fire_cooldown = 1.0 / maxf(get_effective_fire_rate(), 0.001)
 	_trigger_muzzle_flash(spawn_pos, shot_dir)
+	fired.emit()
 	EventBus.ammo_changed.emit(_current_ammo, mag_size, is_overcharged())
 
 	if _current_ammo <= 0:
 		_start_reload()
 
 	return true
+
+
+## The attack button doubles as the Active Reload button while a reload is running.
+func request_attack_reload() -> void:
+	if _reload_state == ReloadState.RELOADING and _reload_elapsed >= ATTACK_RELOAD_GRACE:
+		request_reload()
 
 
 func request_reload() -> void:

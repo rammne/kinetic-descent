@@ -16,3 +16,8 @@ shape = SubResource("CircleShape2D_swarmer")
 [node name="Visual" type="Polygon2D" parent="."]
 color = Color(1, 0.419608, 0.207843, 1)
 polygon = PackedVector2Array(14, 0, -10, -10, -10, 10)
+
+[node name="Facet" type="Polygon2D" parent="Visual"]
+use_parent_material = true
+color = Color(0, 0, 0, 0.38)
+polygon = PackedVector2Array(14, 0, -10, 10, -10, 0)

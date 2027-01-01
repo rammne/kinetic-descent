@@ -25,20 +25,17 @@ const DASH_AFTERIMAGE_INTERVAL: float = 0.04
 const DASH_AFTERIMAGE_LIFETIME: float = 0.18
 const DASH_AFTERIMAGE_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.55)
 
-const SHOVE_KNOCKBACK_SPEED: float = 420.0
+const SHOVE_DISTANCE: float = 140.0
 const SHOVE_STAGGER_DAMAGE: float = 5.0
 const PARRY_PROJECTILE_SPEED_MULT: float = 1.8
 const PARRY_PROJECTILE_DAMAGE_MULT: float = 3.0
 const PARRY_AMMO_REFILL_RATIO: float = 0.25
 const PARRY_OVERDRIVE_BONUS: float = 0.75
 
-const SHOVE_CONE_SEGMENTS: int = 16
-const SHOVE_VISUAL_LIFETIME: float = 0.16
-const PARRY_VISUAL_LIFETIME: float = 0.22
-const SHOVE_CONE_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.40)
-const SHOVE_OUTLINE_COLOR: Color = Color(0.4, 0.98, 1.0, 0.92)
-const PARRY_CONE_COLOR: Color = Color(1.0, 1.0, 1.0, 0.72)
-const PARRY_OUTLINE_COLOR: Color = Color(0.0, 0.960784, 1.0, 1.0)
+const BODY_POSE_DURATION: float = 0.24
+const SHOVE_LUNGE_PIXELS: float = 11.0
+const RECOIL_PIXELS: float = 4.0
+const RECOIL_RECOVERY: float = 14.0
 
 @export_group("Health")
 @export var max_hp: float = 100.0
@@ -99,14 +96,16 @@ var _shove_buffer_timer: float = 0.0
 
 var _shove_query_shape: CircleShape2D = CircleShape2D.new()
 var _shove_query_params: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
-var _cone_tween: Tween = null
+var _lunge_timer: float = 0.0
+var _lunge_strength: float = 0.0
+var _recoil: float = 0.0
 
 @onready var weapon: WeaponPulseCarbineScript = get_node_or_null("WeaponPulseCarbine") as WeaponPulseCarbineScript
 @onready var overdrive_system: OverdriveSystemScript = get_node_or_null("OverdriveSystem") as OverdriveSystemScript
 @onready var _muzzle: Node2D = get_node_or_null("Muzzle") as Node2D
 @onready var _body_polygon: Polygon2D = get_node_or_null("BodyPolygon") as Polygon2D
-@onready var _shove_cone_visual: Polygon2D = get_node_or_null("ShoveConeVisual") as Polygon2D
-@onready var _shove_cone_outline: Line2D = get_node_or_null("ShoveConeVisual/ShoveConeOutline") as Line2D
+@onready var _accent_polygon: Polygon2D = get_node_or_null("AccentPolygon") as Polygon2D
+@onready var _shove_smear: ShoveSmear = get_node_or_null("ShoveSmear") as ShoveSmear
 
 
 func _ready() -> void:
@@ -133,8 +132,7 @@ func _ready() -> void:
 	if weapon != null:
 		weapon.set_muzzle(_muzzle)
 		weapon.set_aim_direction(aim_direction)
-
-	_rebuild_shove_cone_geometry()
+		weapon.fired.connect(_on_weapon_fired)
 
 
 func _physics_process(delta: float) -> void:
@@ -152,6 +150,8 @@ func _physics_process(delta: float) -> void:
 		weapon.set_firing(Input.is_action_pressed("fire") or _virtual_fire_pressed)
 		if Input.is_action_just_pressed("reload"):
 			weapon.request_reload()
+		elif Input.is_action_just_pressed("fire"):
+			weapon.request_attack_reload()
 
 	var move_input: Vector2 = _get_move_input()
 
@@ -188,8 +188,9 @@ func _physics_process(delta: float) -> void:
 		_evaluate_shove_parry_cone(false)
 		_parry_window_timer = maxf(_parry_window_timer - delta, 0.0)
 
-	if _shove_cone_visual != null and _shove_cone_visual.visible:
-		_shove_cone_visual.rotation = _active_shove_direction.angle() - rotation
+	_lunge_timer = maxf(_lunge_timer - delta, 0.0)
+	_recoil = move_toward(_recoil, 0.0, RECOIL_RECOVERY * delta)
+	_pose_body()
 
 
 func _update_timers(delta: float) -> void:
@@ -299,6 +300,8 @@ func take_damage(amount: float, source_position: Vector2 = Vector2.ZERO) -> void
 			weapon.set_firing(false)
 		velocity = Vector2.ZERO
 		EventBus.player_died.emit()
+		# JuiceManager has just broken the ship into pieces.
+		visible = false
 
 
 func perform_dash(direction: Vector2) -> void:
@@ -414,7 +417,7 @@ func perform_shove_parry(direction: Vector2) -> void:
 	_shove_hit_ids.clear()
 
 	EventBus.shove_triggered.emit(global_position, _active_shove_direction)
-	_flash_shove_cone(false)
+	_play_shove_visuals(false)
 	_evaluate_shove_parry_cone(true)
 
 
@@ -504,6 +507,9 @@ func _evaluate_shove_parry_cone(allow_normal_shove: bool) -> void:
 	if not allow_normal_shove:
 		return
 
+	var shoved: Array[EnemyBase] = []
+	# Launch speed that decelerates to a stop after exactly SHOVE_DISTANCE.
+	var shove_speed: float = sqrt(2.0 * EnemyBase.KNOCKBACK_DECEL * SHOVE_DISTANCE)
 	for candidate in candidates:
 		var target: Node = candidate["target"] as Node
 		if not is_instance_valid(target):
@@ -517,13 +523,17 @@ func _evaluate_shove_parry_cone(allow_normal_shove: bool) -> void:
 			if target.is_dead:
 				continue
 			_shove_hit_ids[target_id] = true
-			target.apply_knockback(push_dir * SHOVE_KNOCKBACK_SPEED, SHOVE_STAGGER_DAMAGE)
+			target.apply_knockback(push_dir * shove_speed, SHOVE_STAGGER_DAMAGE)
+			shoved.append(target)
 		elif target.has_method("on_shoved"):
 			_shove_hit_ids[target_id] = true
 			target.on_shoved(push_dir)
 		elif target.is_in_group(&"destructible") and target.has_method("take_damage"):
 			_shove_hit_ids[target_id] = true
 			target.take_damage(SHOVE_STAGGER_DAMAGE, push_dir, false)
+
+	if not shoved.is_empty():
+		JuiceManager.trigger_shove_impact(global_position, _active_shove_direction, shoved)
 
 
 func notify_parry_landed(parried_target: Node, direction: Vector2) -> void:
@@ -539,7 +549,7 @@ func notify_parry_landed(parried_target: Node, direction: Vector2) -> void:
 	if overdrive_system == null:
 		set_overdrive(overdrive_multiplier + PARRY_OVERDRIVE_BONUS)
 	_active_shove_direction = dir
-	_flash_shove_cone(true)
+	_play_shove_visuals(true)
 
 
 func get_shove_cooldown_remaining() -> float:
@@ -550,53 +560,28 @@ func is_parry_window_active() -> bool:
 	return _parry_window_timer > 0.0
 
 
-func _rebuild_shove_cone_geometry() -> void:
-	if _shove_cone_visual == null:
-		return
-
-	var half_angle: float = deg_to_rad(shove_arc_degrees * 0.5)
-	var poly := PackedVector2Array()
-	poly.append(Vector2.ZERO)
-
-	var arc_points := PackedVector2Array()
-	for i in range(SHOVE_CONE_SEGMENTS + 1):
-		var t: float = float(i) / float(SHOVE_CONE_SEGMENTS)
-		var angle: float = lerpf(-half_angle, half_angle, t)
-		var pt := Vector2.from_angle(angle) * shove_radius
-		poly.append(pt)
-		arc_points.append(pt)
-
-	_shove_cone_visual.polygon = poly
-	if _shove_cone_outline != null:
-		_shove_cone_outline.points = arc_points
+func _play_shove_visuals(is_parry: bool) -> void:
+	_lunge_strength = 1.5 if is_parry else 1.0
+	_lunge_timer = BODY_POSE_DURATION
+	_pose_body()
+	if _shove_smear != null:
+		_shove_smear.play(_active_shove_direction, shove_radius, shove_arc_degrees, is_parry)
 
 
-func _flash_shove_cone(is_parry: bool) -> void:
-	if _shove_cone_visual == null:
-		return
+func _on_weapon_fired() -> void:
+	_recoil = 1.0
 
-	_rebuild_shove_cone_geometry()
-	if _cone_tween != null and _cone_tween.is_valid():
-		_cone_tween.kill()
 
-	_shove_cone_visual.rotation = _active_shove_direction.angle() - rotation
-	_shove_cone_visual.color = PARRY_CONE_COLOR if is_parry else SHOVE_CONE_COLOR
-	if _shove_cone_outline != null:
-		_shove_cone_outline.default_color = PARRY_OUTLINE_COLOR if is_parry else SHOVE_OUTLINE_COLOR
-
-	_shove_cone_visual.scale = Vector2(0.95, 0.95) if is_parry else Vector2(0.85, 0.85)
-	_shove_cone_visual.modulate.a = 1.0
-	_shove_cone_visual.visible = true
-
-	var target_scale: Vector2 = Vector2(1.22, 1.22) if is_parry else Vector2(1.05, 1.05)
-	var duration: float = PARRY_VISUAL_LIFETIME if is_parry else SHOVE_VISUAL_LIFETIME
-
-	_cone_tween = create_tween()
-	_cone_tween.set_parallel(true)
-	_cone_tween.tween_property(_shove_cone_visual, "scale", target_scale, duration)
-	_cone_tween.tween_property(_shove_cone_visual, "modulate:a", 0.0, duration)
-	_cone_tween.set_parallel(false)
-	_cone_tween.tween_callback(_shove_cone_visual.hide)
+## Throws the ship's visual into a shove and kicks it back on each shot. The body never moves.
+func _pose_body() -> void:
+	var t: float = 1.0 - _lunge_timer / BODY_POSE_DURATION
+	var lunge: float = _lunge_strength * cos(t * PI * 1.5) * (1.0 - t)
+	var offset := Vector2(SHOVE_LUNGE_PIXELS * lunge - RECOIL_PIXELS * _recoil, 0.0)
+	var stretch := Vector2(1.0 + 0.4 * lunge - 0.12 * _recoil, 1.0 - 0.25 * lunge + 0.1 * _recoil)
+	for part: Polygon2D in [_body_polygon, _accent_polygon]:
+		if part != null:
+			part.position = offset
+			part.scale = stretch
 
 
 func trigger_active_reload(result: StringName) -> void:
@@ -623,6 +608,7 @@ func _on_run_started(_run_seed: int, _is_daily: bool) -> void:
 		_end_dash()
 	current_hp = max_hp
 	is_dead = false
+	visible = true
 	velocity = Vector2.ZERO
 	_dash_cooldown_timer = 0.0
 	_shove_cooldown_timer = 0.0

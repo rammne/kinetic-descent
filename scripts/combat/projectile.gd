@@ -200,7 +200,6 @@ func _handle_player_projectile_hit(target: Node) -> void:
 			tree.call_group(&"overdrive_system", &"notify_damage_dealt")
 
 		hit_target.emit(enemy, hit_pos, dealt)
-		_spawn_impact_sparks()
 		# Reflected shots plow through Swarmers and detonate on anything tougher.
 		if is_reflected and not enemy.is_special:
 			return
@@ -220,7 +219,6 @@ func _handle_player_projectile_hit(target: Node) -> void:
 			target.call(&"take_damage", damage, direction, false)
 		JuiceManager.trigger_bullet_hit(global_position, direction, null)
 
-		_spawn_impact_sparks()
 		_consume_pierce_or_destroy()
 
 
@@ -270,7 +268,7 @@ func _destroy(spawn_sparks: bool, fade_tracer: bool) -> void:
 
 	_on_impact()
 	if spawn_sparks:
-		_spawn_impact_sparks()
+		JuiceManager.trigger_projectile_splash(global_position, direction, _get_bolt_color())
 	if fade_tracer:
 		_spawn_tracer_fade()
 
@@ -410,45 +408,3 @@ func _spawn_tracer_fade() -> void:
 	tween.tween_property(trail_fx, "modulate:a", 0.0, 0.10)
 	tween.tween_property(trail_fx, "width", 0.0, 0.10)
 	tween.chain().tween_callback(trail_fx.queue_free)
-
-
-func _spawn_impact_sparks() -> void:
-	if not is_inside_tree():
-		return
-	var fx_parent: Node = get_parent()
-	if fx_parent == null:
-		return
-
-	var back_dir: Vector2 = -direction.normalized() if direction.length_squared() > 0.0001 else Vector2.LEFT
-	var base_angle: float = back_dir.angle()
-	var is_boosted: bool = is_overcharged or is_reflected
-	var spark_count: int = 5 if is_boosted else 3
-	var spark_color: Color = _get_bolt_color()
-	var origin: Vector2 = global_position
-
-	for i: int in spark_count:
-		var spread_offset: float = (float(i) - float(spark_count - 1) * 0.5) * 0.42
-		var spark_angle: float = base_angle + spread_offset
-		var spark_dir: Vector2 = Vector2.from_angle(spark_angle)
-		var spark_len: float = 5.0 if is_boosted else 3.5
-		var spark_dist: float = (20.0 if is_boosted else 14.0) + float((i * 7) % 10)
-
-		var spark := Polygon2D.new()
-		spark.polygon = PackedVector2Array([
-			Vector2(spark_len, 0.0),
-			Vector2(-spark_len * 0.6, -spark_len * 0.38),
-			Vector2(-spark_len * 0.6, spark_len * 0.38),
-		])
-		spark.color = spark_color
-		fx_parent.add_child(spark)
-		spark.global_position = origin
-		spark.global_rotation = spark_angle
-
-		var duration: float = 0.12 + float(i % 2) * 0.04
-		var target_pos: Vector2 = origin + spark_dir * spark_dist
-		var tween: Tween = spark.create_tween()
-		tween.set_parallel(true)
-		tween.tween_property(spark, "global_position", target_pos, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.tween_property(spark, "scale", Vector2(0.2, 0.2), duration)
-		tween.tween_property(spark, "modulate:a", 0.0, duration)
-		tween.chain().tween_callback(spark.queue_free)

@@ -28,10 +28,6 @@ const MIN_FLANK_CLUSTERS: int = 2
 const NAV_COLLISION_MASK: int = 33  # world (1) + destructible (32)
 const NAV_AGENT_RADIUS: float = 16.0
 
-const FLOOR_COLOR: Color = Color(0.0509804, 0.0627451, 0.0901961, 1.0)  # #0D1017
-const GRID_COLOR: Color = Color(0.0862745, 0.109804, 0.156863, 1.0)     # #161C28
-const CENTER_RING_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.10)
-
 # One region per spawn: 4 corners, then 4 edge midpoints. All inside the wall lane.
 const SPAWN_REGIONS: Array[Rect2i] = [
 	Rect2i(1, 1, 2, 2),    # NW corner
@@ -436,6 +432,7 @@ func build_floor(run_seed: int, floor_index: int) -> void:
 
 	arena_data = generate_layout(run_seed, floor_index)
 	_spawn_nodes(arena_data)
+	_repaint(arena_data.floor_index)
 	request_nav_rebake()
 
 	# Frame 1 runs the deferred bake, frame 2 lets the nav map sync,
@@ -468,6 +465,15 @@ func _spawn_nodes(data: ArenaData) -> void:
 		_hazards_root.add_child(hazard)
 
 
+func _repaint(floor_index: int) -> void:
+	_floor_layer.queue_redraw()
+	var wall_color: Color = FloorPainter.palette_for(floor_index)[4]
+	for wall: Node in $NavigationRegion2D/PerimeterWalls.get_children():
+		(wall.get_node("Polygon2D") as Polygon2D).color = wall_color
+		(wall.get_node("TrimLine") as Line2D).default_color = wall_color.lightened(0.28)
+		(wall.get_node("TrimLine") as Line2D).width = 5.0
+
+
 func _setup_floor_layer() -> void:
 	_floor_layer = Node2D.new()
 	_floor_layer.name = &"FloorLayer"
@@ -483,17 +489,7 @@ func _on_floor_layer_draw() -> void:
 		return
 	var width: float = float(GRID_SIZE.x * TILE_SIZE)
 	var height: float = float(GRID_SIZE.y * TILE_SIZE)
-	_floor_layer.draw_rect(Rect2(0.0, 0.0, width, height), FLOOR_COLOR, true)
-
-	for x: int in range(GRID_SIZE.x + 1):
-		var px: float = float(x * TILE_SIZE)
-		_floor_layer.draw_line(Vector2(px, 0.0), Vector2(px, height), GRID_COLOR, 1.0)
-	for y: int in range(GRID_SIZE.y + 1):
-		var py: float = float(y * TILE_SIZE)
-		_floor_layer.draw_line(Vector2(0.0, py), Vector2(width, py), GRID_COLOR, 1.0)
-
-	var center := Vector2(width * 0.5, height * 0.5)
-	_floor_layer.draw_arc(center, 68.0, 0.0, TAU, 36, CENTER_RING_COLOR, 2.0)
+	FloorPainter.paint(_floor_layer, Vector2(width, height), arena_data.floor_index, arena_data.arena_seed)
 
 
 func _setup_navigation() -> void:

@@ -1071,6 +1071,35 @@ def synth_shove(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
     return master_stereo(L, R, target_peak_dbfs=-1.2, attack_guard_ms=0.2, tail_fade_ms=52.0, limiter_drive=1.30)
 
 
+def synth_shove_hit(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Body blow layered under the shove when it connects: low slam, slap, and debris rattle."""
+    rng = random.Random(seed)
+    n = int(0.3 * SR)
+    L, R = new_stereo(n)
+    det = rng.uniform(0.95, 1.05)
+    slam = exp_pitch_drop(int(0.2 * SR), 190.0 * det, 42.0 * det, 0.022, 0.07, 0.3, sat_drive=3.0, harmonic2=0.25)
+    mix_mono(L, R, slam, gain=1.2, pan=0.0)
+    slap_n = int(0.05 * SR)
+    band = Biquad()
+    band.set_bandpass(1150.0 * det, 0.8)
+    slap = band.process_buffer(white_noise(slap_n, rng))
+    for i in range(slap_n):
+        slap[i] *= math.exp(-(i / SR) * 85.0)
+    mix_mono(L, R, slap, gain=2.1, pan=0.0)
+    for pan in (-0.5, 0.5):
+        rattle_n = int(0.16 * SR)
+        high = Biquad()
+        high.set_bandpass(2600.0 * det, 1.4)
+        rattle = high.process_buffer(white_noise(rattle_n, rng))
+        for i in range(rattle_n):
+            t = i / SR
+            rattle[i] *= math.exp(-t * 26.0) * (1.0 if math.sin(t * 2.0 * math.pi * 47.0) > 0.2 else 0.15)
+        mix_mono(L, R, rattle, gain=0.4, pan=pan)
+    L, R = parallel_multiband_saturate(L, R, drive=2.6, mix=0.35)
+    L, R = apply_arena_room(L, R, mix=0.10, damp=0.4)
+    return master_stereo(L, R, target_peak_dbfs=-1.0, attack_guard_ms=0.2, tail_fade_ms=50.0, limiter_drive=1.4)
+
+
 def synth_dash(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
     """Agile kinetic blink / jet-whip: crisp launch + bright Doppler wind-slice."""
     rng = random.Random(seed)
@@ -1421,6 +1450,7 @@ MANIFEST: List[Tuple[str, Callable[[int, int], Tuple[List[float], List[float]]],
     ("special_kill",  synth_special_kill,  2, 6001),
     ("player_hit",    synth_player_hit,    2, 7001),
     ("shove",         synth_shove,         3, 8001),
+    ("shove_hit",     synth_shove_hit,     3, 8501),
     ("dash",          synth_dash,          3, 9001),
     ("bullet_hit",    synth_bullet_hit,    3, 10001),
     ("explosion",     synth_explosion,     3, 11001),
