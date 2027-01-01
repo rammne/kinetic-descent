@@ -197,6 +197,14 @@ func register_environment(environment: Environment) -> void:
 	_apply_glow()
 
 
+## Called when the game scene closes, so no decals or Overdrive pulse leak into the menu.
+func reset_scene_effects() -> void:
+	_overdrive_tier = 1
+	_environment = null
+	_clear_world_fx()
+	_restore_all_flashes()
+
+
 func trigger_armor_deflect(hit_position: Vector2, hit_direction: Vector2) -> void:
 	_spawn_spark_burst(hit_position, -hit_direction, 7, 220.0, 420.0, 0.16, COLOR_AMBER, 1.0, 9.0)
 	play_sfx(&"armor_deflect", _vfx_rng.randf_range(0.94, 1.08), -6.0)
@@ -784,6 +792,7 @@ func _on_hazard_detonated(pos: Vector2, radius: float) -> void:
 func _on_run_started(_run_seed: int, _is_daily: bool) -> void:
 	_kill_combo = 0
 	_last_kill_usec = 0
+	_overdrive_tier = 1
 	_clear_world_fx()
 	_restore_all_flashes()
 	_restore_camera_state()
