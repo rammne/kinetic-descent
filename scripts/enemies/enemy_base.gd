@@ -13,6 +13,8 @@ const SEPARATION_SPEED: float = 120.0
 const NAV_AGENT_RADIUS: float = 16.0
 const WAYPOINT_TOLERANCE: float = 5.0
 const BLINK_CRIT_MULTIPLIER: float = 2.5
+## How long an overcharged hit keeps an enemy primed for Volatile Shells.
+const OVERCHARGED_HIT_WINDOW: float = 1.5
 const FROZEN_TINT: Color = Color(0.45, 0.85, 1.6, 1.0)
 const MARKED_TINT: Color = Color(1.7, 1.7, 1.7, 1.0)
 # Half of the 1280x720 view minus a margin, so a Special is fully visible before it attacks.
@@ -41,6 +43,7 @@ var stun_timer: float = 0.0
 var shoved_timer: float = 0.0
 var blink_mark_timer: float = 0.0
 var freeze_timer: float = 0.0
+var overcharged_hit_timer: float = 0.0
 var spawn_grace_timer: float = 0.8
 ## Uniform scale of the visual. Subclasses animate this; hit reactions squash on top of it.
 var body_scale: float = 1.0
@@ -235,6 +238,7 @@ func _physics_process(delta: float) -> void:
 	shoved_timer = maxf(shoved_timer - delta, 0.0)
 	blink_mark_timer = maxf(blink_mark_timer - delta, 0.0)
 	freeze_timer = maxf(freeze_timer - delta, 0.0)
+	overcharged_hit_timer = maxf(overcharged_hit_timer - delta, 0.0)
 	modulate = FROZEN_TINT if freeze_timer > 0.0 else (MARKED_TINT if blink_mark_timer > 0.0 else Color.WHITE)
 	_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, KNOCKBACK_DECEL * delta)
 	var steer: Vector2 = Vector2.ZERO

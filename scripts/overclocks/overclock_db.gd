@@ -8,7 +8,7 @@ const DRAFT_SIZE: int = 3
 
 static func create_all() -> Array[OverclockResource]:
 	return [
-		RicochetShove.new(),
+		ShrapnelBurst.new(),
 		CryoVent.new(),
 		ChainArc.new(),
 		VolatileShells.new(),

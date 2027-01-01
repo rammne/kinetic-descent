@@ -7,7 +7,6 @@ extends Node
 
 
 func _ready() -> void:
-	EventBus.parry_landed.connect(_on_parry_landed)
 	EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
 	EventBus.enemy_died.connect(_on_enemy_died)
 	EventBus.overclock_selected.connect(equip)
@@ -46,11 +45,6 @@ func _get_active() -> Array[OverclockResource]:
 		if mod != null:
 			mods.append(mod)
 	return mods
-
-
-func _on_parry_landed(position: Vector2, direction: Vector2, target: Node) -> void:
-	for mod: OverclockResource in _get_active():
-		mod.on_parry(_player, position, direction, target)
 
 
 func _on_active_reload_triggered(result: StringName) -> void:

@@ -191,6 +191,8 @@ func _handle_player_projectile_hit(target: Node) -> void:
 			return
 
 		var dealt: float = damage * maxf(multiplier, 1.0 if is_reflected else 0.0)
+		if is_overcharged:
+			enemy.overcharged_hit_timer = EnemyBase.OVERCHARGED_HIT_WINDOW
 		enemy.take_damage(dealt, direction, multiplier > 1.0)
 		var flash_target: Node = enemy if is_instance_valid(enemy) and not enemy.is_dead else null
 		JuiceManager.trigger_bullet_hit(hit_pos, direction, flash_target)

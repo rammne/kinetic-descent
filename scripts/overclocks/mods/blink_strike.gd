@@ -1,6 +1,6 @@
 class_name BlinkStrike
 extends OverclockResource
-## Dashing through an enemy marks it. The next shot on it is a guaranteed 2.5x crit.
+## Dodging through an enemy marks it. The next shot on it is a guaranteed 2.5x crit.
 
 const MARK_DURATION: float = 2.5
 
@@ -9,7 +9,7 @@ func _init() -> void:
 	id = &"blink_strike"
 	display_name = "Blink-Strike"
 	tier = OverclockTier.BALANCED
-	description = "Dash through an enemy to mark it. Your next shot on it crits for 2.5x, even through armor."
+	description = "Dodge through an enemy to mark it. Your next shot on it crits for 2.5x, even through armor."
 	accent_color = Color(0.0, 0.960784, 1.0)
 
 
