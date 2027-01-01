@@ -58,6 +58,13 @@ const SPAWN_STAGGER: float = 0.07
 ## Share of the floor's threat budget regained per second while an objective is active.
 @export var crescendo_regen: float = 0.07
 
+@export_group("Floor Ramp")
+## Floor on which pacing reaches full intensity. Floor 1 always uses the base values above.
+@export var ramp_end_floor: int = 10
+@export var ramp_interval_scale: float = 0.6
+@export var ramp_trickle_bonus: int = 3
+@export var ramp_special_chance: float = 0.8
+
 @export_group("Enemy Scenes")
 @export var enemy_scenes: Dictionary[StringName, PackedScene] = {
 	&"swarmer": preload("res://scenes/enemies/swarmer.tscn"),
@@ -202,21 +209,30 @@ func enter_crescendo() -> void:
 	set_state(PacingState.CRESCENDO)
 
 
+## 0.0 on floor 1, rising evenly to 1.0 on `ramp_end_floor`.
+func get_intensity() -> float:
+	return clampf(float(floor_index - 1) / float(maxi(ramp_end_floor - 1, 1)), 0.0, 1.0)
+
+
+func _ramped_interval(base_seconds: float) -> float:
+	return base_seconds * lerpf(1.0, ramp_interval_scale, get_intensity())
+
+
 func _update_pacing(delta: float) -> void:
 	_state_timer += delta
 	_wave_timer -= delta
 	match current_state:
 		PacingState.BUILD_UP:
 			if _wave_timer <= 0.0:
-				_wave_timer = trickle_interval
-				_queue_pack(trickle_pack_size)
-			if _state_timer >= build_up_duration and stress_score < peak_enter_stress_threshold:
+				_wave_timer = _ramped_interval(trickle_interval)
+				_queue_pack(trickle_pack_size + roundi(ramp_trickle_bonus * get_intensity()))
+			if _state_timer >= _ramped_interval(build_up_duration) and stress_score < peak_enter_stress_threshold:
 				set_state(PacingState.PEAK_HORDE)
 		PacingState.PEAK_HORDE:
 			if stress_score > peak_exit_stress_threshold or _budget_remaining < THREAT_COSTS[&"swarmer"]:
 				set_state(PacingState.RELAX)
 			elif _wave_timer <= 0.0:
-				_wave_timer = horde_interval
+				_wave_timer = _ramped_interval(horde_interval)
 				_spend_horde_budget()
 		PacingState.RELAX:
 			if _state_timer >= relax_duration:
@@ -225,12 +241,12 @@ func _update_pacing(delta: float) -> void:
 			# The surge ignores stress and only ends when the objective is cleared.
 			_budget_remaining = minf(_budget_remaining + threat_budget * crescendo_regen * delta, threat_budget)
 			if _wave_timer <= 0.0:
-				_wave_timer = crescendo_interval
+				_wave_timer = _ramped_interval(crescendo_interval)
 				_spend_horde_budget()
 
 
 func _spend_horde_budget() -> void:
-	if _count_specials() < special_spawn_cap and _roll() < special_chance:
+	if _count_specials() < special_spawn_cap and _roll() < lerpf(special_chance, maxf(ramp_special_chance, special_chance), get_intensity()):
 		var special: StringName = select_special_archetype(_last_snapshot)
 		if _budget_remaining >= THREAT_COSTS[special]:
 			_budget_remaining -= THREAT_COSTS[special]
