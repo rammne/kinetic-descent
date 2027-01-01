@@ -473,7 +473,7 @@ func test_menu_fits_on_screen() -> void:
 	check(not (menu.get_node("Center/Column/Title") as Label).text.contains("\r"), "the title has no stray line break")
 
 
-func test_left_stick_turns_the_ship_and_attack_only_fires() -> void:
+func test_attack_drag_shoots_one_way_while_moving_another() -> void:
 	var player := spawn_player()
 	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
 	touch.set_touch_visible(true)
@@ -487,26 +487,35 @@ func test_left_stick_turns_the_ship_and_attack_only_fires() -> void:
 	drag.position = thumb.position + Vector2(-touch.get_stick_radius(), 0.0)
 	touch._input(drag)
 	await wait_physics(2)
-	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "the ship faces where the left stick points")
-	check_eq(player.weapon.get_current_ammo(), ammo, "turning does not fire")
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "the ship faces where it moves")
+	check_eq(player.weapon.get_current_ammo(), ammo, "moving does not fire")
 
 	var attack := InputEventScreenTouch.new()
 	attack.pressed = true
 	attack.index = 1
 	attack.position = touch.get_button_center(&"attack")
 	touch._input(attack)
+	await wait_seconds(0.2)
+	check(player.weapon.get_current_ammo() < ammo, "a plain press fires")
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "and does not turn the ship")
+
 	var slide := InputEventScreenDrag.new()
 	slide.index = 1
-	slide.position = attack.position + Vector2(60.0, -60.0)
+	slide.position = attack.position + Vector2(40.0, 0.0)
 	touch._input(slide)
-	await wait_seconds(0.3)
-	check(player.weapon.get_current_ammo() < ammo, "holding Attack fires")
-	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "sliding on Attack does not turn the ship")
+	touch._input(drag)
+	await wait_physics(3)
+	check(player.aim_direction.dot(Vector2.RIGHT) > 0.99, "dragging Attack shoots behind")
+	check(player.velocity.x < 0.0, "while the ship keeps backing away")
 
+	attack.pressed = false
+	touch._input(attack)
+	await wait_physics(2)
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "after Attack the ship faces its movement again")
 	thumb.pressed = false
 	touch._input(thumb)
 	await wait_physics(2)
-	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "the ship keeps its facing when the stick is let go")
+	check(player.aim_direction.dot(Vector2.LEFT) > 0.99, "and keeps that facing at rest")
 
 
 func test_shove_is_a_cone_in_front() -> void:
