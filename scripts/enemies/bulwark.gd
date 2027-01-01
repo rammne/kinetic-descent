@@ -1,7 +1,7 @@
 class_name Bulwark
 extends EnemyBase
 ## Slow frontal tank. Its plate deflects bullets, its cyan rear core takes 2.5x damage,
-## and it telegraphs a parryable ground slam up close (#11, GDD §6).
+## and it telegraphs a ground slam up close (#11, GDD §6).
 
 enum State { ADVANCE, WINDUP, SLAM, RECOVER }
 
@@ -13,7 +13,7 @@ const TURN_SPEED: float = 1.9
 const SLAM_TRIGGER_RANGE: float = 70.0
 const SLAM_RADIUS: float = 92.0
 const WINDUP_DURATION: float = 0.6
-# The shockwave can be parried while it expands and hurts only when it finishes.
+# The shockwave hurts only when it finishes expanding, so there is time to dodge out or behind.
 const SLAM_DURATION: float = 0.18
 const RECOVER_DURATION: float = 1.3
 const SLAM_COLOR: Color = Color(0.541176, 0.168627, 0.886275, 0.9)
@@ -53,14 +53,14 @@ func get_hit_multiplier(hit_direction: Vector2) -> float:
 	return 1.0
 
 
-func apply_knockback(impulse: Vector2, stagger_damage: float = 0.0) -> void:
-	super.apply_knockback(impulse * KNOCKBACK_RESISTANCE, stagger_damage)
+func apply_knockback(impulse: Vector2) -> void:
+	super.apply_knockback(impulse * KNOCKBACK_RESISTANCE)
 
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
-	if stun_timer > 0.0 or shoved_timer > 0.0:
+	if stun_timer > 0.0 or knocked_timer > 0.0:
 		if _state == State.WINDUP or _state == State.SLAM:
 			_enter_state(State.RECOVER)
 	else:
@@ -101,7 +101,6 @@ func _update_state(delta: float) -> void:
 
 func _enter_state(new_state: State) -> void:
 	_state = new_state
-	parryable_window_active = new_state == State.SLAM
 	_plate.color = Color.WHITE if new_state == State.WINDUP else Color(0.78, 0.68, 0.95, 1.0)
 	match new_state:
 		State.ADVANCE:

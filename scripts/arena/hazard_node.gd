@@ -2,7 +2,7 @@ class_name HazardNode
 extends StaticBody2D
 ## Volatile amber diamond canister (Issue #08, GDD §8.1).
 ## Groups "destructible" + "hazards", layer 6 (32).
-## Detonates on HP <= 0, player shove, or collision with a shoved/stunned enemy.
+## Detonates on HP <= 0 or collision with an enemy that is knocked back or stunned.
 
 const GROUP_DESTRUCTIBLE: StringName = &"destructible"
 const GROUP_HAZARDS: StringName = &"hazards"
@@ -60,12 +60,6 @@ func take_damage(amount: float, _hit_direction: Vector2 = Vector2.ZERO, _is_crit
 		_play_hit_flash()
 
 
-func on_shoved(_direction: Vector2) -> void:
-	if _detonated:
-		return
-	detonate()
-
-
 func get_hp_ratio() -> float:
 	return clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
 
@@ -112,7 +106,7 @@ func _on_contact_sensor_body_entered(body: Node2D) -> void:
 		return
 	if body is EnemyBase:
 		var enemy: EnemyBase = body
-		if enemy.shoved_timer > 0.0 or enemy.stun_timer > 0.0:
+		if enemy.knocked_timer > 0.0 or enemy.stun_timer > 0.0:
 			detonate()
 
 

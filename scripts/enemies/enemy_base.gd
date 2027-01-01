@@ -5,7 +5,6 @@ extends CharacterBody2D
 
 const GROUP_NAME: StringName = &"enemies"
 const KNOCKBACK_DECEL: float = 1300.0
-const PARRY_KNOCKBACK_SPEED: float = 760.0 # about 220px, clearly further than a normal shove
 const SIGHT_MASK: int = 33 # world (1) + destructible (32)
 const STEER_REFRESH: float = 0.25
 const SEPARATION_REFRESH: float = 0.1
@@ -38,9 +37,8 @@ const REFERENCE_BODY_RADIUS: float = 12.0
 var max_hp: float = 28.0
 var current_hp: float = 28.0
 var is_dead: bool = false
-var parryable_window_active: bool = false
 var stun_timer: float = 0.0
-var shoved_timer: float = 0.0
+var knocked_timer: float = 0.0
 var blink_mark_timer: float = 0.0
 var freeze_timer: float = 0.0
 var overcharged_hit_timer: float = 0.0
@@ -111,13 +109,11 @@ func get_hit_multiplier(_hit_direction: Vector2) -> float:
 	return 1.0
 
 
-func apply_knockback(impulse: Vector2, stagger_damage: float = 0.0) -> void:
+func apply_knockback(impulse: Vector2) -> void:
 	if is_dead:
 		return
 	_knockback_velocity = impulse
-	shoved_timer = 0.6
-	if stagger_damage > 0.0:
-		take_damage(stagger_damage, impulse.normalized(), false)
+	knocked_timer = 0.6
 	react_to_hit(impulse.normalized(), 1.0)
 
 
@@ -150,16 +146,6 @@ func _pose_visual() -> void:
 	_body_visual.position = _reaction_direction * REACTION_RECOIL * _reaction_strength * (1.0 - t)
 
 
-func on_parried(parry_direction: Vector2) -> void:
-	if is_dead:
-		return
-	parryable_window_active = false
-	stun_timer = 1.5
-	_knockback_velocity = parry_direction.normalized() * PARRY_KNOCKBACK_SPEED
-	last_hit_direction = parry_direction.normalized()
-	react_to_hit(last_hit_direction, 1.4)
-
-
 ## Freezing is a stun the Cryo Vent can tell apart, so it interrupts wind-ups like any stun.
 func apply_freeze(duration: float) -> void:
 	if is_dead:
@@ -177,10 +163,6 @@ func consume_blink_mark() -> bool:
 	var was_marked: bool = blink_mark_timer > 0.0
 	blink_mark_timer = 0.0
 	return was_marked
-
-
-func is_parryable() -> bool:
-	return parryable_window_active and not is_dead
 
 
 func can_deal_damage() -> bool:
@@ -235,14 +217,14 @@ func _physics_process(delta: float) -> void:
 		return
 	spawn_grace_timer = maxf(spawn_grace_timer - delta, 0.0)
 	stun_timer = maxf(stun_timer - delta, 0.0)
-	shoved_timer = maxf(shoved_timer - delta, 0.0)
+	knocked_timer = maxf(knocked_timer - delta, 0.0)
 	blink_mark_timer = maxf(blink_mark_timer - delta, 0.0)
 	freeze_timer = maxf(freeze_timer - delta, 0.0)
 	overcharged_hit_timer = maxf(overcharged_hit_timer - delta, 0.0)
 	modulate = FROZEN_TINT if freeze_timer > 0.0 else (MARKED_TINT if blink_mark_timer > 0.0 else Color.WHITE)
 	_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, KNOCKBACK_DECEL * delta)
 	var steer: Vector2 = Vector2.ZERO
-	if stun_timer <= 0.0 and shoved_timer <= 0.0:
+	if stun_timer <= 0.0 and knocked_timer <= 0.0:
 		steer = _compute_move_velocity(delta)
 	_separation_timer -= delta
 	if _separation_timer <= 0.0:
