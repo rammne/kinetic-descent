@@ -386,7 +386,7 @@ func test_reload_bar_stays_on_screen() -> void:
 	var view: Vector2 = reticle._canvas.get_viewport_rect().size
 	for corner: Vector2 in [Vector2.ZERO, Vector2(view.x, 0.0), Vector2(0.0, view.y), view]:
 		var bar := Rect2(reticle._place_bar(corner) - Reticle.BAR_SIZE * 0.5, Reticle.BAR_SIZE)
-		check(Rect2(Vector2.ZERO, view).encloses(bar), "bar fits with the cursor at %s" % corner)
+		check(Rect2(Vector2.ZERO, view).encloses(bar), "bar fits with the ship at %s" % corner)
 
 
 func test_reticle_follows_the_input_device() -> void:
@@ -396,7 +396,45 @@ func test_reticle_follows_the_input_device() -> void:
 	var mouse := InputEventMouseMotion.new()
 	mouse.device = InputEvent.DEVICE_ID_EMULATION
 	reticle._input(mouse)
-	check(reticle._touch_mode, "mouse events emulated from touch keep the ship reticle")
+	check(reticle._touch_mode, "mouse events emulated from touch keep touch mode")
 	mouse.device = 0
 	reticle._input(mouse)
-	check(not reticle._touch_mode, "a real mouse brings the cursor reticle back")
+	check(not reticle._touch_mode, "a real mouse brings the crosshair back")
+
+
+func test_aim_thumb_tap_hits_active_reload_and_never_jams() -> void:
+	var player := spawn_player()
+	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
+	await wait_physics(2)
+	var weapon := player.weapon
+	var tap := InputEventScreenTouch.new()
+	tap.pressed = true
+	tap.position = touch.get_right_stick_rest_center()
+	var lift := InputEventScreenTouch.new()
+	for elapsed: float in [0.1, 0.35, 0.5]:
+		weapon._overcharge_timer = 0.0
+		weapon._start_reload()
+		weapon._reload_elapsed = elapsed
+		touch._input(tap)
+		touch._input(lift)
+		check(not weapon.is_jammed(), "a tap at %.2fs never jams" % elapsed)
+		check_eq(weapon.is_overcharged(), elapsed == 0.5, "a tap at %.2fs only hits inside the sweet spot" % elapsed)
+		check_eq(weapon.can_attempt_active_reload(), elapsed == 0.1, "only a leftover tap at %.2fs keeps the chance" % elapsed)
+
+
+func test_touch_buttons_are_big_and_do_not_overlap() -> void:
+	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
+	var ids: Array[StringName] = [&"shove", &"dash", &"reload"]
+	check(touch.get_button_radius(&"reload") >= touch.get_button_radius(&"dash"), "Reload is no harder to hit than Dash")
+	for i: int in ids.size():
+		for j: int in range(i + 1, ids.size()):
+			var gap: float = touch.get_button_center(ids[i]).distance_to(touch.get_button_center(ids[j]))
+			gap -= float(touch._button_hit_radii[ids[i]]) + float(touch._button_hit_radii[ids[j]])
+			check(gap > 0.0, "%s and %s do not overlap" % [ids[i], ids[j]])
+
+
+func test_menu_fits_on_screen() -> void:
+	var menu := spawn("res://scenes/ui/main_menu.tscn") as MainMenu
+	await wait_physics(3)
+	var column: Rect2 = (menu.get_node("Center/Column") as Control).get_global_rect()
+	check(column.position.y >= 0.0 and column.end.y <= menu.size.y, "title and every button fit (%s in %s)" % [column, menu.size])
