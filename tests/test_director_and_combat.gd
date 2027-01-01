@@ -275,6 +275,31 @@ func test_landed_reload_pushes_nearby_enemies_back() -> void:
 	check_near(ring[0].current_hp, ring[0].max_hp, "the push deals no damage")
 
 
+func test_reload_streak_strengthens_overcharge_and_shockwave() -> void:
+	var player := spawn_player()
+	var edge := spawn(SWARMER, Vector2(195, 0)) as EnemyBase
+	edge.move_speed = 0.0
+	await wait_physics(2)
+	var weapon := player.weapon
+	var damages: Array[float] = []
+	for i: int in 6:
+		weapon._start_reload()
+		weapon._reload_elapsed = 0.5
+		if i == 5:
+			check(edge.knocked_timer <= 0.0, "a short streak does not reach 195px")
+			player._shockwave_cooldown_timer = 0.0
+		weapon.request_reload()
+		damages.append(snappedf(weapon.get_effective_damage(), 0.01))
+	for i: int in damages.size():
+		check_near(damages[i], 18.0 * (1.0 + 0.15 * mini(i, 4)), "overcharged damage grows, then caps at five in a row", 0.02)
+	check(edge.knocked_timer > 0.0, "a full streak does")
+	weapon._overcharge_timer = 0.0
+	check_near(weapon.get_effective_damage(), 18.0, "normal rounds never get the bonus")
+	weapon._overcharge_timer = 3.0
+	EventBus.active_reload_triggered.emit(&"miss")
+	check_near(weapon.get_effective_damage(), 18.0, "a miss ends it")
+
+
 func test_shockwave_cannot_be_spammed() -> void:
 	spawn_player()
 	var enemy := spawn(SWARMER, Vector2(40, 0)) as EnemyBase

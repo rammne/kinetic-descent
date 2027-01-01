@@ -3,6 +3,7 @@ extends Node
 
 # --- Player, Weapon & Overdrive ---
 signal overdrive_changed(multiplier: float, tier: int)
+signal reload_streak_changed(streak: int, previous: int)
 signal active_reload_triggered(result: StringName)
 signal reload_progress_changed(progress: float, active: bool, sweet_spot_start: float, sweet_spot_end: float)
 signal ammo_changed(current: int, max_ammo: int, overcharged: bool)

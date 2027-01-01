@@ -14,6 +14,8 @@ const OVERDRIVE_SPEED_BONUS: Array[float] = [0.0, 0.04, 0.08, 0.12, 0.15]
 ## A landed Active Reload throws nearby enemies back, which is how the player breaks a surround.
 const SHOCKWAVE_RADIUS: float = 150.0
 const SHOCKWAVE_DISTANCE: float = 130.0
+## Extra reach and push per step of the reload streak.
+const SHOCKWAVE_STREAK_STEP: float = 15.0
 ## Shorter than emptying any magazine, so only tapping out one-shot reloads can run into it.
 const SHOCKWAVE_COOLDOWN: float = 1.5
 const RECOIL_PIXELS: float = 4.0
@@ -191,12 +193,14 @@ func _on_active_reload_triggered(result: StringName) -> void:
 	if result != &"hit" or is_dead or _shockwave_cooldown_timer > 0.0:
 		return
 	_shockwave_cooldown_timer = SHOCKWAVE_COOLDOWN
-	# Launch speed that decelerates to a stop after exactly SHOCKWAVE_DISTANCE.
-	var speed: float = sqrt(2.0 * EnemyBase.KNOCKBACK_DECEL * SHOCKWAVE_DISTANCE)
-	var targets: Array[EnemyBase] = CombatUtils.get_enemies_in_radius(get_tree(), global_position, SHOCKWAVE_RADIUS)
+	var bonus: float = SHOCKWAVE_STREAK_STEP * float(RunState.get_reload_streak_bonus())
+	var radius: float = SHOCKWAVE_RADIUS + bonus
+	# Launch speed that decelerates to a stop after exactly the push distance.
+	var speed: float = sqrt(2.0 * EnemyBase.KNOCKBACK_DECEL * (SHOCKWAVE_DISTANCE + bonus))
+	var targets: Array[EnemyBase] = CombatUtils.get_enemies_in_radius(get_tree(), global_position, radius)
 	for enemy: EnemyBase in targets:
 		enemy.apply_knockback(global_position.direction_to(enemy.global_position) * speed)
-	JuiceManager.trigger_reload_shockwave(global_position, SHOCKWAVE_RADIUS, targets)
+	JuiceManager.trigger_reload_shockwave(global_position, radius, targets)
 
 
 func _on_weapon_fired() -> void:

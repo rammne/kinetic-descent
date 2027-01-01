@@ -35,6 +35,8 @@ const MUZZLE_FLASH_OVERCHARGED_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.98)
 @export var overcharge_duration: float = 3.0
 @export var overcharge_fire_rate_mult: float = 1.35
 @export var overcharge_bonus_pierce: int = 1
+## Extra overcharged damage per streak step, as a share of base damage.
+@export var streak_damage_bonus: float = 0.15
 @export var projectile_speed: float = 950.0
 @export var base_spread_degrees: float = 2.5
 @export var overcharged_spread_degrees: float = 1.0
@@ -274,7 +276,7 @@ func try_fire() -> bool:
 		shot_dir,
 		Projectile.OwnerFaction.PLAYER,
 		projectile_speed,
-		damage,
+		get_effective_damage(),
 		get_effective_pierce(),
 		is_overcharged()
 	)
@@ -357,6 +359,12 @@ func is_reloading() -> bool:
 
 func is_jammed() -> bool:
 	return _reload_state == ReloadState.JAMMED
+
+
+func get_effective_damage() -> float:
+	if not is_overcharged():
+		return damage
+	return damage * (1.0 + streak_damage_bonus * float(RunState.get_reload_streak_bonus()))
 
 
 func is_overcharged() -> bool:

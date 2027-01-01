@@ -114,7 +114,7 @@ func test_reload_streak_counts_hits_in_a_row() -> void:
 	add_child(score)
 	for result: StringName in [&"hit", &"hit", &"normal", &"hit"]:
 		EventBus.active_reload_triggered.emit(result)
-	check_eq(score.reload_streak, 1, "a normal reload ends the streak")
+	check_eq(RunState.reload_streak, 1, "a normal reload ends the streak")
 	check_eq(score.build_summary()["best_reload_streak"], 2, "the best streak is kept")
 
 

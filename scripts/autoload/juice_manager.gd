@@ -382,8 +382,12 @@ func trigger_blast(pos: Vector2, radius: float, color: Color) -> void:
 ## The reload shockwave. The wave itself always shows its reach; the weight comes from
 ## how many enemies it throws back.
 func trigger_reload_shockwave(pos: Vector2, radius: float, targets: Array[EnemyBase]) -> void:
-	_spawn_ring(pos, 16.0, radius, 0.2, COLOR_WHITE, 9.0)
-	_spawn_ring(pos, 10.0, radius * 0.8, 0.26, COLOR_CYAN, 4.0)
+	var bonus: float = float(RunState.get_reload_streak_bonus())
+	_spawn_ring(pos, 16.0, radius, 0.2, COLOR_WHITE, 9.0 + 2.0 * bonus)
+	_spawn_ring(pos, 10.0, radius * 0.8, 0.26, COLOR_CYAN, 4.0 + 1.5 * bonus)
+	if RunState.reload_streak == RunState.RELOAD_STREAK_MAX:
+		# Reaching the cap is the one reload that earns an impact frame.
+		trigger_impact_frame(pos, 2)
 	if targets.is_empty():
 		return
 	var weight: float = clampf(float(targets.size()) / 6.0, 0.2, 1.0)
@@ -715,7 +719,8 @@ func _on_active_reload_triggered(result: StringName) -> void:
 			trigger_screen_flash(Color(0.0, 0.960784, 1.0, 0.14), 0.12)
 			trigger_screen_shake(3.0)
 			trigger_zoom_punch(1.03, 0.14)
-			play_sfx(&"reload_hit", _vfx_rng.randf_range(0.99, 1.03), 0.0)
+			# Each hit of a streak rings a little higher than the last.
+			play_sfx(&"reload_hit", 1.0 + 0.07 * float(RunState.get_reload_streak_bonus()), 0.0)
 		&"miss":
 			trigger_screen_shake(2.0, Vector2.DOWN)
 			play_sfx(&"reload_miss", _vfx_rng.randf_range(0.96, 1.03), -1.0)

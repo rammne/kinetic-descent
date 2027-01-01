@@ -728,7 +728,12 @@ func _on_reload_progress_changed(_progress: float, active: bool, _sweet_spot_sta
 func _on_active_reload_triggered(result: StringName) -> void:
 	if result == &"hit":
 		_is_reload_jammed = false
-		show_callout("OVERCHARGED!", COLOR_CYAN)
+		if RunState.reload_streak >= RunState.RELOAD_STREAK_MAX:
+			show_callout("MAX STREAK x%d" % RunState.reload_streak, COLOR_CYAN)
+		elif RunState.reload_streak > 1:
+			show_callout("OVERCHARGED x%d" % RunState.reload_streak, COLOR_CYAN)
+		else:
+			show_callout("OVERCHARGED!", COLOR_CYAN)
 	elif result == &"miss":
 		_is_reload_jammed = true
 		if _ammo_panel_style != null:
