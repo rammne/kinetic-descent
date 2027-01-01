@@ -96,9 +96,11 @@ func test_chain_arc() -> void:
 	await wait_physics(2)
 	_equip([ChainArc.new()])
 	second_victim.take_damage(9999.0)
+	await wait_seconds(0.1)
 	check_near(others[0].current_hp, 280.0, "no arc below 2.0x")
 	player.set_overdrive(3.5)
 	victim.take_damage(9999.0)
+	await wait_seconds(0.1)
 	check_near(others[0].current_hp, 280.0 - 10.8, "nearest takes 60% weapon damage")
 	check_near(others[1].current_hp, 280.0 - 10.8, "second nearest too")
 	check_near(others[2].current_hp, 280.0, "third is spared")
@@ -163,6 +165,7 @@ func test_chain_arc_level_three_jumps_onward() -> void:
 	_equip([ChainArc.new(), ChainArc.new(), ChainArc.new()])
 	player.set_overdrive(3.0)
 	victim.take_damage(9999.0)
+	await wait_seconds(0.1)
 	check(out_of_reach.current_hp < 280.0, "an arc reaches past the first ring of enemies")
 
 

@@ -91,9 +91,9 @@ func _build_card(mod: OverclockResource, index: int) -> Button:
 	margin.add_child(column)
 	var tier_name: String = OverclockResource.OverclockTier.keys()[mod.tier]
 	var kind: String = tier_name if mod.level == 1 else "UPGRADE"
-	column.add_child(_label("%d   %s" % [index + 1, kind], 14, mod.accent_color))
-	column.add_child(_label(mod.get_card_title(), 26, Color.WHITE))
-	column.add_child(_label(mod.get_card_text(), 17, COLOR_MUTED))
+	column.add_child(_label("%d   %s" % [index + 1, kind], 18, mod.accent_color))
+	column.add_child(_label(mod.get_card_title(), 31, Color.WHITE))
+	column.add_child(_label(mod.get_card_text(), 22, COLOR_MUTED))
 	return card
 
 

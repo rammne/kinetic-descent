@@ -69,7 +69,8 @@ const MAX_ARCS: int = 24
 const ARC_LIFE: float = 0.16
 const ARC_SEGMENT_LENGTH: float = 22.0
 const COLOR_ARC: Color = Color(0.45, 0.85, 1.0)
-const COLOR_FIRE: Color = Color(1.0, 0.5, 0.12)
+## Yellow, because orange would vanish against the orange Swarmers.
+const COLOR_FIRE: Color = Color(1.0, 0.8, 0.16)
 
 const SHAKE_DECAY_RATE: float = 16.0
 const SHAKE_MAX_OFFSET: float = 28.0
@@ -441,7 +442,7 @@ func trigger_fire_jump(from: Vector2, to: Vector2) -> void:
 
 
 func trigger_burn_tick(pos: Vector2) -> void:
-	_spawn_spark_burst(pos, Vector2.UP, 1, 90.0, 170.0, 0.24, COLOR_FIRE, 0.5, 11.0)
+	_spawn_spark_burst(pos, Vector2.UP, 2, 110.0, 200.0, 0.26, COLOR_FIRE, 0.6, 17.0)
 
 
 ## A bolt from above the screen: one thick stroke, a hard ring and everything jumps.

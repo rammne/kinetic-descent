@@ -15,7 +15,7 @@ const SHOCK_CRIT_MULTIPLIER: float = 2.5
 ## How long an overcharged hit keeps an enemy primed for Volatile Shells.
 const OVERCHARGED_HIT_WINDOW: float = 1.5
 const FROZEN_TINT: Color = Color(0.45, 0.85, 1.6, 1.0)
-const BURNING_TINT: Color = Color(1.6, 0.75, 0.35, 1.0)
+const BURNING_TINT: Color = Color(1.5, 2.1, 0.6, 1.0)
 const BURN_TICK: float = 0.25
 const MARKED_TINT: Color = Color(1.7, 1.7, 1.7, 1.0)
 # Half of the 1280x720 view minus a margin, so a Special is fully visible before it attacks.

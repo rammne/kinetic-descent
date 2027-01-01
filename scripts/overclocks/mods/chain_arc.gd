@@ -5,6 +5,8 @@ extends OverclockResource
 const REQUIRED_OVERDRIVE: float = 2.0
 const ARC_RANGE: float = 200.0
 const DAMAGE_RATIO: float = 0.6
+## Each link waits a moment, so a chain ripples through the horde and can be heard climbing.
+const LINK_DELAY: float = 0.05
 
 
 func _init() -> void:
@@ -16,23 +18,26 @@ func _init() -> void:
 	accent_color = Color(0.35, 0.75, 1.0)
 
 
-func on_kill(player: Node, enemy: Node, position: Vector2, overdrive_mult: float) -> void:
+func on_kill(player: Node, _enemy: Node, position: Vector2, overdrive_mult: float) -> void:
 	if overdrive_mult < REQUIRED_OVERDRIVE:
 		return
-	var targets: Array[EnemyBase] = CombatUtils.get_nearest_enemies(player.get_tree(), position, ARC_RANGE, int(scaled(2, 3, 3)), [enemy])
-	var struck: Array = [enemy]
-	struck.append_array(targets)
-	for target: Variant in targets:
-		# The first arc can set off kills that already finished the next target.
-		if not is_instance_valid(target) or (target as EnemyBase).is_dead:
+	player.get_tree().create_timer(LINK_DELAY, false).timeout.connect(_discharge.bind(player, position))
+
+
+func _discharge(player: Player, position: Vector2) -> void:
+	var tree: SceneTree = player.get_tree()
+	var struck: Array = []
+	struck.append_array(CombatUtils.get_nearest_enemies(tree, position, ARC_RANGE, int(scaled(2, 3, 3))))
+	for target: EnemyBase in struck.duplicate():
+		if target.is_dead:
 			continue
-		var at: Vector2 = (target as EnemyBase).global_position
-		_arc(player as Player, position, target as EnemyBase)
+		var at: Vector2 = target.global_position
+		_arc(player, position, target)
 		if level < MAX_LEVEL:
 			continue
-		for onward: EnemyBase in CombatUtils.get_nearest_enemies(player.get_tree(), at, ARC_RANGE, 1, struck):
+		for onward: EnemyBase in CombatUtils.get_nearest_enemies(tree, at, ARC_RANGE, 1, struck):
 			struck.append(onward)
-			_arc(player as Player, at, onward)
+			_arc(player, at, onward)
 
 
 func _arc(player: Player, from: Vector2, target: EnemyBase) -> void:
