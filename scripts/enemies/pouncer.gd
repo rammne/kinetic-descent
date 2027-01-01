@@ -56,7 +56,7 @@ func _update_state(delta: float) -> void:
 	match _state:
 		State.STALK:
 			if player != null and spawn_grace_timer <= 0.0:
-				if global_position.distance_to(player.global_position) <= PROWL_RANGE:
+				if global_position.distance_to(player.global_position) <= PROWL_RANGE and has_line_of_sight(player.global_position):
 					_enter_state(State.COIL)
 		State.COIL:
 			if _state_timer <= 0.0:
@@ -89,12 +89,13 @@ func _enter_state(new_state: State) -> void:
 			_state_timer = RECOVER_DURATION
 
 
-func _compute_move_velocity(_delta: float) -> Vector2:
+func _compute_move_velocity(delta: float) -> Vector2:
 	match _state:
 		State.STALK:
-			if _get_player() == null:
+			var player := _get_player()
+			if player == null:
 				return Vector2.ZERO
-			return _aim_dir * move_speed
+			return _steer_toward(player.global_position, delta) * move_speed
 		State.LUNGE:
 			return _lunge_dir * LUNGE_SPEED
 	return Vector2.ZERO

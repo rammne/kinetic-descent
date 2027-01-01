@@ -1,0 +1,22 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/spitter.gd" id="1_spitter"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_spitter"]
+radius = 15.0
+
+[node name="Spitter" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 37
+script = ExtResource("1_spitter")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_spitter")
+
+[node name="Visual" type="Polygon2D" parent="."]
+color = Color(0.486275, 0.988235, 0, 1)
+polygon = PackedVector2Array(17, 0, 8.5, 14.7, -8.5, 14.7, -17, 0, -8.5, -14.7, 8.5, -14.7)
+
+[node name="Core" type="Polygon2D" parent="Visual"]
+color = Color(0.2, 0.42, 0.02, 1)
+polygon = PackedVector2Array(8, 0, 4, 6.9, -4, 6.9, -8, 0, -4, -6.9, 4, -6.9)

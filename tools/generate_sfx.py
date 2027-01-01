@@ -1277,6 +1277,78 @@ def synth_cover_shatter(seed: int, var_idx: int) -> Tuple[List[float], List[floa
     return master_stereo(L, R, target_peak_dbfs=-1.4, attack_guard_ms=0.2, tail_fade_ms=72.0, limiter_drive=1.32)
 
 
+def synth_telegraph_pouncer(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Rising predatory shriek that peaks exactly when the 0.55s coil releases."""
+    rng = random.Random(seed)
+    n = int(0.55 * SR)
+    L, R = new_stereo(n)
+    det = rng.uniform(0.96, 1.05)
+    phase = 0.0
+    buf = [0.0] * n
+    for i in range(n):
+        t = i / n
+        freq = exp_lerp(620.0, 2350.0, t * t) * det * (1.0 + 0.03 * math.sin(TWO_PI * 31.0 * i / SR))
+        phase += TWO_PI * freq / SR
+        buf[i] = asym_tanh(math.sin(phase + 1.6 * math.sin(phase * 1.5)), 2.2) * (0.15 + 0.85 * t * t)
+    mix_mono(L, R, buf, gain=0.7, pan=0.0)
+    return master_stereo(L, R, target_peak_dbfs=-5.0, tail_fade_ms=14.0)
+
+
+def synth_telegraph_spitter(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Wet bubbling charge: accelerating blips over a swelling low gurgle (0.6s)."""
+    rng = random.Random(seed)
+    n = int(0.60 * SR)
+    L, R = new_stereo(n)
+    buf = [0.0] * n
+    phase = 0.0
+    bubble = 0.0
+    for i in range(n):
+        t = i / n
+        bubble += exp_lerp(9.0, 30.0, t) / SR
+        frac = bubble % 1.0
+        phase += TWO_PI * (190.0 + 420.0 * t + 520.0 * frac) / SR
+        buf[i] = math.sin(phase) * math.exp(-frac * 4.0) * (0.3 + 0.7 * t)
+    mix_mono(L, R, buf, gain=0.8, pan=0.0)
+    hiss = pink_noise(n, rng)
+    for i in range(n):
+        hiss[i] *= 0.35 * (i / n) ** 2
+    mix_mono(L, R, hiss, gain=0.5, pan=rng.uniform(-0.2, 0.2))
+    return master_stereo(L, R, target_peak_dbfs=-6.0, tail_fade_ms=20.0)
+
+
+def synth_telegraph_bulwark(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Heavy servo growl winding up under a 0.6s ground slam."""
+    rng = random.Random(seed)
+    n = int(0.60 * SR)
+    L, R = new_stereo(n)
+    buf = [0.0] * n
+    phase = 0.0
+    for i in range(n):
+        t = i / n
+        phase += TWO_PI * exp_lerp(58.0, 128.0, t) / SR
+        saw = sum(math.sin(phase * k) / k for k in range(1, 9))
+        buf[i] = asym_tanh(saw * (0.7 + 0.3 * math.sin(TWO_PI * 24.0 * i / SR)), 2.6) * (0.25 + 0.75 * t)
+    mix_mono(L, R, buf, gain=0.8, pan=0.0)
+    return master_stereo(L, R, target_peak_dbfs=-4.5, tail_fade_ms=18.0)
+
+
+def synth_armor_deflect(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Short ricochet ping that tells the player a shot did nothing."""
+    rng = random.Random(seed)
+    n = int(0.16 * SR)
+    L, R = new_stereo(n)
+    base = rng.uniform(2300.0, 2900.0)
+    buf = [0.0] * n
+    for i in range(n):
+        s = i / SR
+        buf[i] = sum(
+            math.sin(TWO_PI * base * ratio * (1.0 - 0.5 * s) * s) * amp * math.exp(-s * decay)
+            for ratio, amp, decay in ((1.0, 0.6, 26.0), (1.51, 0.35, 38.0), (2.37, 0.22, 55.0))
+        )
+    mix_mono(L, R, buf, gain=0.8, pan=rng.uniform(-0.2, 0.2))
+    return master_stereo(L, R, target_peak_dbfs=-6.0, tail_fade_ms=20.0)
+
+
 # ==============================================================================
 # Manifest, Serialization & Acoustic QA
 # ==============================================================================
@@ -1294,6 +1366,10 @@ MANIFEST: List[Tuple[str, Callable[[int, int], Tuple[List[float], List[float]]],
     ("bullet_hit",    synth_bullet_hit,    3, 10001),
     ("explosion",     synth_explosion,     3, 11001),
     ("cover_shatter", synth_cover_shatter, 2, 12001),
+    ("telegraph_pouncer", synth_telegraph_pouncer, 1, 14100),
+    ("telegraph_spitter", synth_telegraph_spitter, 1, 14200),
+    ("telegraph_bulwark", synth_telegraph_bulwark, 1, 14300),
+    ("armor_deflect", synth_armor_deflect, 2, 14400),
 ]
 
 

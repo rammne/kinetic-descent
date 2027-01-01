@@ -50,6 +50,14 @@ func reseed_for_floor(floor_num: int) -> void:
 	floor_rng.seed = run_seed ^ (floor_num * FLOOR_HASH_PRIME)
 
 
+## Independent seeded stream per system. Gameplay that consumes a player-dependent number of
+## rolls (spawns, flanking) can then never shift objectives, drafts or arenas on a Daily run.
+func make_stream_rng(salt: int, floor_num: int = floor_index) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (run_seed ^ (floor_num * FLOOR_HASH_PRIME)) ^ salt
+	return rng
+
+
 func get_enemy_hp_multiplier(floor_num: int = floor_index) -> float:
 	return 1.0 + 0.16 * float(maxi(floor_num - 1, 0))
 
