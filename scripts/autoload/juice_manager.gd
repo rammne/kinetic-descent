@@ -31,10 +31,19 @@ const SFX_MANIFEST: Dictionary = {
 	&"cryo_nova": ["cryo_nova_01.wav"],
 	&"chain_arc": ["chain_arc_01.wav", "chain_arc_02.wav"],
 	&"portal_open": ["portal_open_01.wav"],
+	&"split_shot": ["split_shot_01.wav", "split_shot_02.wav"],
+	&"fire_jump": ["fire_jump_01.wav", "fire_jump_02.wav"],
+	&"thunderclap": ["thunderclap_01.wav", "thunderclap_02.wav"],
+	&"well_open": ["well_open_01.wav"],
+	&"well_burst": ["well_burst_01.wav"],
 }
 const BULLET_HIT_SFX_COOLDOWN_USEC: int = 28000
 const KILL_COMBO_WINDOW_USEC: int = 1200000
 const MAX_KILL_COMBO: int = 12
+## Links this close together count as one chain and climb in pitch.
+const CHAIN_WINDOW_USEC: int = 450000
+const CHAIN_MAX_STEPS: int = 14
+const CHAIN_SFX_GAP_USEC: int = 22000
 
 const MAX_DECALS: int = 40
 const MAX_RINGS: int = 16
@@ -59,6 +68,8 @@ const GLOW_BLEND_RATE: float = 4.0
 const MAX_ARCS: int = 24
 const ARC_LIFE: float = 0.16
 const ARC_SEGMENT_LENGTH: float = 22.0
+const COLOR_ARC: Color = Color(0.45, 0.85, 1.0)
+const COLOR_FIRE: Color = Color(1.0, 0.5, 0.12)
 
 const SHAKE_DECAY_RATE: float = 16.0
 const SHAKE_MAX_OFFSET: float = 28.0
@@ -114,6 +125,11 @@ var _edge_frame: EdgeFrame = null
 var _environment: Environment = null
 var _overdrive_tier: int = 1
 var _glow_level: float = 0.0
+
+# --- Overclock chains ---
+var _chain_steps: int = 0
+var _chain_last_usec: int = 0
+var _chain_sfx_usec: Dictionary = {}
 
 # --- Hit Flash Pool ---
 var _flash_material_pool: Array[ShaderMaterial] = []
@@ -409,6 +425,57 @@ func trigger_cryo_nova(pos: Vector2, radius: float) -> void:
 
 
 func trigger_chain_arc(from: Vector2, to: Vector2) -> void:
+	_spawn_arc(from, to, 11.0, COLOR_ARC, 1.0)
+	_play_chain_sfx(&"chain_arc", -6.0)
+
+
+func trigger_split(pos: Vector2, direction: Vector2, color: Color) -> void:
+	_spawn_spark_burst(pos, direction, 5, 260.0, 480.0, 0.14, color, 1.0, 12.0)
+	_play_chain_sfx(&"split_shot", -7.0)
+
+
+func trigger_fire_jump(from: Vector2, to: Vector2) -> void:
+	_spawn_arc(from, to, 5.0, COLOR_FIRE, 1.5)
+	_spawn_triangle_shards(to, 3, 90.0, 190.0, 0.24, COLOR_FIRE, 7.0)
+	_play_chain_sfx(&"fire_jump", -7.0)
+
+
+func trigger_burn_tick(pos: Vector2) -> void:
+	_spawn_spark_burst(pos, Vector2.UP, 1, 90.0, 170.0, 0.24, COLOR_FIRE, 0.5, 11.0)
+
+
+## A bolt from above the screen: one thick stroke, a hard ring and everything jumps.
+func trigger_thunderclap(pos: Vector2, radius: float, color: Color) -> void:
+	var sky: Vector2 = pos + Vector2(_vfx_rng.randf_range(-90.0, 90.0), -760.0)
+	_spawn_arc(sky, pos, 26.0, color, 3.2)
+	_spawn_arc(sky.lerp(pos, 0.45), pos + Vector2(_vfx_rng.randf_range(-70.0, 70.0), 24.0), 18.0, COLOR_WHITE, 1.4)
+	_spawn_burst(pos, Vector2.UP, 62.0, COLOR_WHITE)
+	_spawn_ring(pos, 20.0, radius, 0.2, COLOR_WHITE, 11.0)
+	_spawn_ring(pos, 10.0, radius * 0.75, 0.28, color, 5.0)
+	_spawn_triangle_shards(pos, 10, 220.0, 480.0, 0.34, color, 9.0)
+	_add_decal(pos, radius * 0.3, Color(0.05, 0.04, 0.09, 0.5), true)
+	trigger_hitstop(45.0)
+	trigger_screen_shake(10.0, Vector2.DOWN)
+	play_sfx(&"thunderclap", _vfx_rng.randf_range(0.95, 1.05), 0.0)
+
+
+func trigger_well_opened(pos: Vector2, radius: float) -> void:
+	_spawn_ring(pos, radius, 24.0, 0.42, COLOR_VIOLET, 6.0)
+	play_sfx(&"well_open", 1.0, -3.0)
+
+
+func trigger_well_burst(pos: Vector2, radius: float, color: Color) -> void:
+	_spawn_burst(pos, Vector2.RIGHT, 58.0, COLOR_WHITE)
+	_spawn_ring(pos, 20.0, radius, 0.22, COLOR_WHITE, 12.0)
+	_spawn_ring(pos, 10.0, radius * 1.15, 0.32, color, 6.0)
+	_spawn_triangle_shards(pos, 12, 240.0, 520.0, 0.36, color, 9.0)
+	trigger_hitstop(50.0)
+	trigger_screen_shake(11.0)
+	trigger_zoom_punch(1.04, 0.16)
+	play_sfx(&"well_burst", 1.0, 0.5)
+
+
+func _spawn_arc(from: Vector2, to: Vector2, jitter: float, color: Color, width: float) -> void:
 	if _vfx_drawer == null:
 		return
 	if _arcs.size() >= MAX_ARCS:
@@ -417,11 +484,22 @@ func trigger_chain_arc(from: Vector2, to: Vector2) -> void:
 	var side: Vector2 = from.direction_to(to).orthogonal()
 	var segments: int = maxi(int(from.distance_to(to) / ARC_SEGMENT_LENGTH), 2)
 	for i: int in range(1, segments):
-		points.append(from.lerp(to, float(i) / float(segments)) + side * _vfx_rng.randf_range(-11.0, 11.0))
+		points.append(from.lerp(to, float(i) / float(segments)) + side * _vfx_rng.randf_range(-jitter, jitter))
 	points.append(to)
-	_arcs.append({"points": points, "age": 0.0})
+	_arcs.append({"points": points, "age": 0.0, "color": color, "width": width})
 	_vfx_drawer.queue_redraw()
-	play_sfx(&"chain_arc", _vfx_rng.randf_range(0.9, 1.15), -6.0)
+
+
+## Each link of a chain sounds a step higher. Links in the same instant share one sound, so a
+## big chain stays a rising run instead of a wall of noise.
+func _play_chain_sfx(sfx_id: StringName, volume_db: float) -> void:
+	var now_usec: int = Time.get_ticks_usec()
+	_chain_steps = mini(_chain_steps + 1, CHAIN_MAX_STEPS) if now_usec - _chain_last_usec <= CHAIN_WINDOW_USEC else 0
+	_chain_last_usec = now_usec
+	if now_usec - int(_chain_sfx_usec.get(sfx_id, -CHAIN_SFX_GAP_USEC)) < CHAIN_SFX_GAP_USEC:
+		return
+	_chain_sfx_usec[sfx_id] = now_usec
+	play_sfx(sfx_id, 0.9 + 0.06 * float(_chain_steps), volume_db)
 
 
 ## Arena-wide pulse when an objective is cleared.
@@ -1363,8 +1441,9 @@ func _on_draw_vfx() -> void:
 
 	for arc: Dictionary in _arcs:
 		var fade: float = 1.0 - float(arc["age"]) / ARC_LIFE
-		_vfx_drawer.draw_polyline(arc["points"], Color(0.35, 0.75, 1.0, 0.45 * fade), 7.0)
-		_vfx_drawer.draw_polyline(arc["points"], Color(0.9, 0.98, 1.0, fade), 2.0)
+		var width: float = float(arc["width"])
+		_vfx_drawer.draw_polyline(arc["points"], Color(arc["color"] as Color, 0.6 * fade), 7.0 * width)
+		_vfx_drawer.draw_polyline(arc["points"], Color(0.95, 0.98, 1.0, fade), 2.2 * width)
 
 	for telegraph: Dictionary in _telegraphs:
 		if not is_instance_valid(telegraph["enemy"]):
