@@ -7,6 +7,7 @@ const MENU_DECK_SEED: int = 5 # stencils the number on the right, clear of the b
 
 var _aim_assist_button: Button = null
 var _flash_button: Button = null
+var _vibration_button: Button = null
 
 @onready var _buttons: VBoxContainer = $Center/Column/Buttons
 @onready var _leaderboard: LeaderboardPanel = $Leaderboard
@@ -20,7 +21,9 @@ func _ready() -> void:
 	_buttons.add_child(_aim_assist_button)
 	_flash_button = UiKit.button("", UiKit.MUTED, _toggle_screen_flashes)
 	_buttons.add_child(_flash_button)
-	if not OS.has_feature("mobile"):
+	_vibration_button = UiKit.button("", UiKit.MUTED, _toggle_vibration)
+	_buttons.add_child(_vibration_button)
+	if not OS.has_feature("mobile") and not OS.has_feature("web"):
 		_buttons.add_child(UiKit.button("QUIT", UiKit.MUTED, get_tree().quit))
 	_refresh_options()
 	for button: Button in _buttons.get_children():
@@ -42,9 +45,15 @@ func _toggle_screen_flashes() -> void:
 	_refresh_options()
 
 
+func _toggle_vibration() -> void:
+	GameSettings.set_vibration(not GameSettings.vibration_enabled)
+	_refresh_options()
+
+
 func _refresh_options() -> void:
 	_aim_assist_button.text = "TOUCH AIM ASSIST: %s" % ("ON" if GameSettings.aim_assist_enabled else "OFF")
 	_flash_button.text = "SCREEN FLASHES: %s" % ("ON" if GameSettings.screen_flashes_enabled else "OFF")
+	_vibration_button.text = "VIBRATION: %s" % ("ON" if GameSettings.vibration_enabled else "OFF")
 
 
 ## The menu stands on the same painted deck the game is played on.

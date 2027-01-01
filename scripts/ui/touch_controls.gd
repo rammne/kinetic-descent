@@ -19,7 +19,8 @@ const MOVE_STICK_RADIUS_BASE: float = 78.0
 const AIM_STICK_RADIUS_BASE: float = 72.0
 const SHOVE_RADIUS_BASE: float = 58.0
 const DASH_RADIUS_BASE: float = 44.0
-const RELOAD_RADIUS_BASE: float = 38.0
+## About 9 mm across on a phone, the usual minimum for a comfortable tap.
+const RELOAD_RADIUS_BASE: float = 52.0
 const HIT_PADDING_BASE: float = 6.0
 
 const DASH_PARRY_FLASH_DURATION: float = 0.45
@@ -277,7 +278,14 @@ func get_stick_radius() -> float:
 
 
 func is_reload_in_sweet_spot() -> bool:
-	return _is_reloading and _reload_progress >= _sweet_spot_start and _reload_progress <= _sweet_spot_end
+	if not _can_attempt_reload():
+		return false
+	return _reload_progress >= _sweet_spot_start and _reload_progress <= _sweet_spot_end
+
+
+func _can_attempt_reload() -> bool:
+	var player := _resolve_player() as Player
+	return _is_reloading and player != null and player.weapon.can_attempt_active_reload()
 
 
 func is_reload_pulsing() -> bool:
@@ -428,10 +436,18 @@ func _handle_screen_touch(event: InputEventScreenTouch) -> bool:
 		_aim_origin = pos
 		_aim_current = pos
 		_update_aim_stick()
+		_tap_reload()
 		_request_redraw()
 		return true
 
 	return false
+
+
+## Landing the aiming thumb during a reload also counts as an Active Reload press.
+func _tap_reload() -> void:
+	var p: Node = _resolve_player()
+	if p != null and p.has_method("request_tap_reload"):
+		p.request_tap_reload()
 
 
 func _handle_screen_drag(event: InputEventScreenDrag) -> bool:
@@ -777,7 +793,7 @@ func _draw_reload_button() -> void:
 		label_text = "NOW!"
 	elif _is_reloading:
 		border = Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.55 + pulse * 0.35)
-		label_text = "ACTIVE"
+		label_text = "WAIT"
 	elif pulsing:
 		border = COLOR_WARN.lerp(COLOR_WHITE, pulse * 0.4)
 		label_col = COLOR_WHITE
@@ -807,15 +823,15 @@ func _draw_reload_button() -> void:
 	if _is_reloading:
 		var arc_r: float = radius - 4.0 * _ui_scale
 		var start_a: float = -PI * 0.5
-		c.draw_arc(center, arc_r, start_a, start_a + TAU, 36, Color(COLOR_DEEP.r, COLOR_DEEP.g, COLOR_DEEP.b, 0.72), 4.0 * _ui_scale, true)
+		c.draw_arc(center, arc_r, start_a, start_a + TAU, 36, Color(COLOR_DEEP.r, COLOR_DEEP.g, COLOR_DEEP.b, 0.9), 9.0 * _ui_scale, true)
 		var ss_a0: float = start_a + TAU * _sweet_spot_start
 		var ss_a1: float = start_a + TAU * _sweet_spot_end
-		c.draw_arc(center, arc_r, ss_a0, ss_a1, 16, COLOR_CYAN, 5.5 * _ui_scale, true)
+		c.draw_arc(center, arc_r, ss_a0, ss_a1, 16, COLOR_WHITE if in_sweet else (COLOR_CYAN if _can_attempt_reload() else COLOR_SLATE), 9.0 * _ui_scale, true)
 		if _reload_progress > 0.005:
 			var prog_a: float = start_a + TAU * _reload_progress
 			var prog_col: Color = COLOR_CYAN if in_sweet else COLOR_WHITE
-			c.draw_arc(center, arc_r, start_a, prog_a, maxi(int(36.0 * _reload_progress), 4), prog_col, 2.8 * _ui_scale, true)
-			c.draw_circle(center + Vector2.from_angle(prog_a) * arc_r, 3.2 * _ui_scale, prog_col)
+			c.draw_arc(center, arc_r, start_a, prog_a, maxi(int(36.0 * _reload_progress), 4), prog_col, 4.0 * _ui_scale, true)
+			c.draw_circle(center + Vector2.from_angle(prog_a) * arc_r, 6.0 * _ui_scale, prog_col)
 
 
 func _draw_action_button(
@@ -846,9 +862,9 @@ func _draw_action_button(
 		var ring_r: float = radius + (1.0 - flash_ratio) * 14.0 * _ui_scale
 		c.draw_arc(center, ring_r, 0.0, TAU, 36, Color(flash_color.r, flash_color.g, flash_color.b, flash_ratio * 0.9), 3.0 * _ui_scale, true)
 
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = UiKit.DISPLAY_FONT
 	if font != null:
-		var font_size: int = maxi(int(round(clampf(radius * 0.30, 11.0, 18.0))), 10)
+		var font_size: int = int(round(radius * 0.44))
 		var text_size: Vector2 = font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
 		var baseline_y: float = center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 		if cd_remaining > 0.05:

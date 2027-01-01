@@ -177,7 +177,7 @@ func test_active_reload_hit_and_miss() -> void:
 	await wait_seconds(0.2)
 	player.weapon.try_fire()
 	player.weapon.request_reload()
-	await wait_seconds(0.2)
+	await wait_seconds(0.33)
 	player.weapon.request_reload()
 	check(player.weapon.is_jammed(), "early press jams")
 	EventBus.active_reload_triggered.disconnect(on_reload)
@@ -290,6 +290,7 @@ func test_attack_button_hits_active_reload() -> void:
 	await wait_until(func() -> bool: return weapon._reload_elapsed >= 0.48, 1.0)
 	await _press(&"fire")
 	check(weapon.is_overcharged() and not weapon.is_reloading(), "attack in the sweet spot overcharges")
+	await wait_seconds(0.2)
 
 	weapon._current_ammo = 5
 	weapon.request_reload()
@@ -341,3 +342,99 @@ func test_impact_frames_are_rate_limited_and_optional() -> void:
 	JuiceManager.trigger_impact_frame(Vector2.ZERO, 2)
 	check_eq(JuiceManager._impact_start_usec, started, "disabled by the accessibility option")
 	GameSettings.screen_flashes_enabled = true
+
+
+func test_reload_pressed_as_the_mag_runs_dry_does_not_jam() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	var weapon := player.weapon
+	weapon._current_ammo = 1
+	weapon.try_fire()
+	check(weapon.is_reloading(), "the empty gun reloads by itself")
+	await wait_seconds(0.15)
+	await _press(&"reload")
+	check(not weapon.is_jammed(), "pressing Reload at the same moment is ignored")
+	await wait_until(func() -> bool: return weapon._reload_elapsed >= 0.48, 1.0)
+	await _press(&"reload")
+	check(weapon.is_overcharged(), "the sweet spot is still available afterwards")
+	weapon.try_fire()
+	weapon.request_reload()
+	check(not weapon.is_reloading(), "a double press does not restart the reload")
+
+
+func test_sweet_spot_edges_are_forgiving() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	var weapon := player.weapon
+	for elapsed: float in [0.39, 0.65]:
+		weapon._overcharge_timer = 0.0
+		weapon._start_reload()
+		weapon._reload_elapsed = elapsed
+		weapon.request_reload()
+		check(weapon.is_overcharged(), "%.2fs counts as a hit" % elapsed)
+	for elapsed: float in [0.36, 0.68]:
+		weapon._start_reload()
+		weapon._reload_elapsed = elapsed
+		weapon.request_reload()
+		check(weapon.is_jammed(), "%.2fs still jams" % elapsed)
+
+
+func test_reload_bar_stays_on_screen() -> void:
+	var reticle := spawn("res://scenes/ui/reticle.tscn") as Reticle
+	spawn_player()
+	await wait_physics(3)
+	var view: Vector2 = reticle._canvas.get_viewport_rect().size
+	for corner: Vector2 in [Vector2.ZERO, Vector2(view.x, 0.0), Vector2(0.0, view.y), view]:
+		var bar := Rect2(reticle._place_bar(corner) - Reticle.BAR_SIZE * 0.5, Reticle.BAR_SIZE)
+		check(Rect2(Vector2.ZERO, view).encloses(bar), "bar fits with the ship at %s" % corner)
+
+
+func test_reticle_follows_the_input_device() -> void:
+	var reticle := spawn("res://scenes/ui/reticle.tscn") as Reticle
+	var touch := InputEventScreenTouch.new()
+	reticle._input(touch)
+	var mouse := InputEventMouseMotion.new()
+	mouse.device = InputEvent.DEVICE_ID_EMULATION
+	reticle._input(mouse)
+	check(reticle._touch_mode, "mouse events emulated from touch keep touch mode")
+	mouse.device = 0
+	reticle._input(mouse)
+	check(not reticle._touch_mode, "a real mouse brings the crosshair back")
+
+
+func test_aim_thumb_tap_hits_active_reload_and_never_jams() -> void:
+	var player := spawn_player()
+	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
+	await wait_physics(2)
+	var weapon := player.weapon
+	var tap := InputEventScreenTouch.new()
+	tap.pressed = true
+	tap.position = touch.get_right_stick_rest_center()
+	var lift := InputEventScreenTouch.new()
+	for elapsed: float in [0.1, 0.35, 0.5]:
+		weapon._overcharge_timer = 0.0
+		weapon._start_reload()
+		weapon._reload_elapsed = elapsed
+		touch._input(tap)
+		touch._input(lift)
+		check(not weapon.is_jammed(), "a tap at %.2fs never jams" % elapsed)
+		check_eq(weapon.is_overcharged(), elapsed == 0.5, "a tap at %.2fs only hits inside the sweet spot" % elapsed)
+		check_eq(weapon.can_attempt_active_reload(), elapsed == 0.1, "only a leftover tap at %.2fs keeps the chance" % elapsed)
+
+
+func test_touch_buttons_are_big_and_do_not_overlap() -> void:
+	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
+	var ids: Array[StringName] = [&"shove", &"dash", &"reload"]
+	check(touch.get_button_radius(&"reload") >= touch.get_button_radius(&"dash"), "Reload is no harder to hit than Dash")
+	for i: int in ids.size():
+		for j: int in range(i + 1, ids.size()):
+			var gap: float = touch.get_button_center(ids[i]).distance_to(touch.get_button_center(ids[j]))
+			gap -= float(touch._button_hit_radii[ids[i]]) + float(touch._button_hit_radii[ids[j]])
+			check(gap > 0.0, "%s and %s do not overlap" % [ids[i], ids[j]])
+
+
+func test_menu_fits_on_screen() -> void:
+	var menu := spawn("res://scenes/ui/main_menu.tscn") as MainMenu
+	await wait_physics(3)
+	var column: Rect2 = (menu.get_node("Center/Column") as Control).get_global_rect()
+	check(column.position.y >= 0.0 and column.end.y <= menu.size.y, "title and every button fit (%s in %s)" % [column, menu.size])

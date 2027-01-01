@@ -276,6 +276,12 @@ func request_reload() -> void:
 	weapon.request_reload()
 
 
+func request_tap_reload() -> void:
+	if is_dead or weapon == null:
+		return
+	weapon.request_tap_reload()
+
+
 func get_effective_move_speed() -> float:
 	var tier: int = clampi(int(floor(overdrive_multiplier)), 1, 5)
 	return base_move_speed * (1.0 + OVERDRIVE_SPEED_BONUS[tier - 1])

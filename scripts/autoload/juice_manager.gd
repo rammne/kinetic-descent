@@ -15,6 +15,7 @@ const SFX_OPEN_CUTOFF_HZ: float = 20500.0
 const KILL_COMBO_SEMITONES: Array[int] = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24]
 const SFX_MANIFEST: Dictionary = {
 	&"parry_clang": ["parry_clang_01.wav", "parry_clang_02.wav"],
+	&"ammo_low": ["ammo_low_01.wav", "ammo_low_02.wav"],
 	&"reload_hit": ["reload_hit_01.wav", "reload_hit_02.wav"],
 	&"reload_miss": ["reload_miss_01.wav", "reload_miss_02.wav"],
 	&"reload_normal": ["reload_normal_01.wav", "reload_normal_02.wav"],
@@ -51,6 +52,7 @@ const INK: Color = Color(0.02, 0.027, 0.043, 1.0)
 const IMPACT_POSE_USEC: int = 33000
 ## Keeps full-screen frames under three per second, the usual photosensitivity limit.
 const IMPACT_MIN_INTERVAL_USEC: int = 400000
+const LOW_AMMO_ROUNDS: int = 6
 const BURST_LIFE: float = 0.1
 const SKID_LIFE: float = 0.34
 
@@ -156,6 +158,7 @@ var _muffle_active: bool = false
 var _last_bullet_hit_sfx_usec: int = 0
 var _last_kill_usec: int = 0
 var _kill_combo: int = 0
+var _last_ammo: int = 0
 
 
 func _ready() -> void:
@@ -626,6 +629,8 @@ func _reset_audio_muffle() -> void:
 func _connect_events() -> void:
 	if not EventBus.parry_landed.is_connected(_on_parry_landed):
 		EventBus.parry_landed.connect(_on_parry_landed)
+	if not EventBus.ammo_changed.is_connected(_on_ammo_changed):
+		EventBus.ammo_changed.connect(_on_ammo_changed)
 	if not EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
 		EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
 	if not EventBus.enemy_died.is_connected(_on_enemy_died):
@@ -655,6 +660,8 @@ func _connect_events() -> void:
 func _disconnect_events() -> void:
 	if EventBus.parry_landed.is_connected(_on_parry_landed):
 		EventBus.parry_landed.disconnect(_on_parry_landed)
+	if EventBus.ammo_changed.is_connected(_on_ammo_changed):
+		EventBus.ammo_changed.disconnect(_on_ammo_changed)
 	if EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
 		EventBus.active_reload_triggered.disconnect(_on_active_reload_triggered)
 	if EventBus.enemy_died.is_connected(_on_enemy_died):
@@ -720,6 +727,18 @@ func _on_enemy_telegraph_started(enemy: Node, archetype: StringName, duration: f
 func _on_overdrive_changed(_multiplier: float, tier: int) -> void:
 	_overdrive_tier = tier
 	_edge_frame.set_overdrive(tier >= 5)
+
+
+## Counts down the last rounds with a rising tick, then a low clunk when the gun runs dry.
+func _on_ammo_changed(current: int, _max_ammo: int, _overcharged: bool) -> void:
+	var was_shot: bool = current == _last_ammo - 1
+	_last_ammo = current
+	if not was_shot or current >= LOW_AMMO_ROUNDS:
+		return
+	if current == 0:
+		play_sfx(&"ammo_low", 0.55, 0.0)
+	else:
+		play_sfx(&"ammo_low", 1.0 + 0.1 * float(LOW_AMMO_ROUNDS - current), -5.0)
 
 
 func _on_active_reload_triggered(result: StringName) -> void:
