@@ -117,6 +117,13 @@ func _exit_tree() -> void:
 	_release_all_inputs()
 
 
+## Finger-up events are missed while the Overclock draft pauses the game, so let go of
+## everything now or the sticks would stay held afterwards.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and _ready_done:
+		_release_all_inputs()
+
+
 func _connect_signals() -> void:
 	if not EventBus.parry_landed.is_connected(_on_parry_landed):
 		EventBus.parry_landed.connect(_on_parry_landed)
