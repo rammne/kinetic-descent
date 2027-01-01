@@ -1,8 +1,9 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/combat/overdrive_system.gd" id="2_overdrive"]
 [ext_resource type="Script" path="res://scripts/combat/weapon_pulse_carbine.gd" id="3_weapon"]
+[ext_resource type="Script" path="res://scripts/overclocks/overclock_controller.gd" id="4_overclocks"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 14.0
@@ -40,3 +41,6 @@ script = ExtResource("2_overdrive")
 
 [node name="WeaponPulseCarbine" type="Node2D" parent="."]
 script = ExtResource("3_weapon")
+
+[node name="OverclockController" type="Node" parent="."]
+script = ExtResource("4_overclocks")
