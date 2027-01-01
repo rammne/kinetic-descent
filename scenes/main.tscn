@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/arena/procedural_arena.tscn" id="2_arena"]
@@ -7,6 +7,10 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/touch_controls.tscn" id="5_touch"]
 [ext_resource type="Script" path="res://scripts/director/ai_director.gd" id="6_director"]
 [ext_resource type="PackedScene" path="res://scenes/ui/debug_overlay.tscn" id="7_debug"]
+[ext_resource type="Script" path="res://scripts/objectives/objective_manager.gd" id="8_objectives"]
+[ext_resource type="PackedScene" path="res://scenes/ui/objective_indicator.tscn" id="9_indicator"]
+[ext_resource type="PackedScene" path="res://scenes/ui/overclock_draft.tscn" id="10_draft"]
+[ext_resource type="PackedScene" path="res://scenes/ui/floor_wipe.tscn" id="11_wipe"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 3
@@ -28,11 +32,20 @@ position = Vector2(896, 576)
 [node name="AIDirector" type="Node" parent="."]
 script = ExtResource("6_director")
 
+[node name="ObjectiveManager" type="Node" parent="."]
+script = ExtResource("8_objectives")
+
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(896, 576)
 
 [node name="HUD" parent="." instance=ExtResource("4_hud")]
 
 [node name="TouchControls" parent="." instance=ExtResource("5_touch")]
+
+[node name="ObjectiveIndicator" parent="." instance=ExtResource("9_indicator")]
+
+[node name="OverclockDraft" parent="." instance=ExtResource("10_draft")]
+
+[node name="FloorWipe" parent="." instance=ExtResource("11_wipe")]
 
 [node name="DebugOverlay" parent="." instance=ExtResource("7_debug")]
