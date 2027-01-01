@@ -50,6 +50,11 @@ func take_damage(amount: float, _hit_direction: Vector2 = Vector2.ZERO, _is_crit
 		die()
 
 
+## Damage multiplier for a directional hit: 0.0 = deflected by armor, >1.0 = weakpoint crit.
+func get_hit_multiplier(_hit_direction: Vector2) -> float:
+	return 1.0
+
+
 func apply_knockback(impulse: Vector2, stagger_damage: float = 0.0) -> void:
 	if is_dead:
 		return

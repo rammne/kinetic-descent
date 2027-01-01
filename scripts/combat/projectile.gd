@@ -173,8 +173,13 @@ func _handle_player_projectile_hit(target: Node) -> void:
 		_hit_ids[target_id] = true
 
 		var hit_pos: Vector2 = global_position
-		var dealt: float = damage
-		enemy.take_damage(dealt, direction, false)
+		var multiplier: float = enemy.get_hit_multiplier(direction)
+		if multiplier <= 0.0 and not is_reflected:
+			_deflect_off_armor(hit_pos)
+			return
+
+		var dealt: float = damage * maxf(multiplier, 1.0 if is_reflected else 0.0)
+		enemy.take_damage(dealt, direction, multiplier > 1.0)
 		var flash_target: Node = enemy if is_instance_valid(enemy) and not enemy.is_dead else null
 		JuiceManager.trigger_bullet_hit(hit_pos, direction, flash_target)
 
@@ -227,6 +232,11 @@ func _handle_enemy_projectile_hit(target: Node) -> void:
 		if target.has_method(&"take_damage"):
 			target.call(&"take_damage", damage, direction, false)
 		_destroy(true, true)
+
+
+func _deflect_off_armor(hit_pos: Vector2) -> void:
+	JuiceManager.trigger_bullet_hit(hit_pos, direction, null)
+	_destroy(true, true)
 
 
 func _consume_pierce_or_destroy() -> void:
