@@ -380,6 +380,23 @@ func trigger_blast(pos: Vector2, radius: float, color: Color) -> void:
 	play_sfx(&"explosion", _vfx_rng.randf_range(1.15, 1.3), -6.0)
 
 
+## The reload shockwave. The wave itself always shows its reach; the weight comes from
+## how many enemies it throws back.
+func trigger_reload_shockwave(pos: Vector2, radius: float, targets: Array[EnemyBase]) -> void:
+	_spawn_ring(pos, 16.0, radius, 0.2, COLOR_WHITE, 9.0)
+	_spawn_ring(pos, 10.0, radius * 0.8, 0.26, COLOR_CYAN, 4.0)
+	if targets.is_empty():
+		return
+	var weight: float = clampf(float(targets.size()) / 6.0, 0.2, 1.0)
+	trigger_hitstop(lerpf(25.0, 50.0, weight))
+	trigger_screen_shake(lerpf(4.0, 9.0, weight))
+	for enemy: EnemyBase in targets:
+		var push: Vector2 = pos.direction_to(enemy.global_position)
+		trigger_hit_flash(enemy, 0.1)
+		_spawn_burst(enemy.global_position - push * enemy.get_body_radius() * 1.2, push, 14.0, COLOR_WHITE)
+	play_sfx(&"explosion", 0.8, lerpf(-9.0, -4.0, weight))
+
+
 func trigger_cryo_nova(pos: Vector2, radius: float) -> void:
 	trigger_screen_flash(Color(0.55, 0.9, 1.0, 0.16), 0.18)
 	_spawn_ring(pos, 12.0, radius, 0.34, Color(0.6, 0.92, 1.0), 8.0)
@@ -703,9 +720,6 @@ func _on_active_reload_triggered(result: StringName) -> void:
 			trigger_screen_flash(Color(0.0, 0.960784, 1.0, 0.14), 0.12)
 			trigger_screen_shake(3.0)
 			trigger_zoom_punch(1.03, 0.14)
-			var player: Node2D = _get_player_node()
-			if player != null:
-				_spawn_ring(player.global_position, 14.0, 74.0, 0.22, COLOR_CYAN, 3.5)
 			play_sfx(&"reload_hit", _vfx_rng.randf_range(0.99, 1.03), 0.0)
 		&"miss":
 			trigger_screen_shake(2.0, Vector2.DOWN)

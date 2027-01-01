@@ -22,6 +22,11 @@ const DASH_AFTERIMAGE_LIFETIME: float = 0.18
 const DASH_AFTERIMAGE_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.55)
 
 
+## A landed Active Reload throws nearby enemies back, which is how the player breaks a surround.
+const SHOCKWAVE_RADIUS: float = 120.0
+const SHOCKWAVE_DISTANCE: float = 90.0
+## Shorter than emptying any magazine, so only tapping out one-shot reloads can run into it.
+const SHOCKWAVE_COOLDOWN: float = 1.5
 const RECOIL_PIXELS: float = 4.0
 const RECOIL_RECOVERY: float = 14.0
 
@@ -68,6 +73,7 @@ var _dash_hit_ids: Dictionary = {}
 var _dash_buffer_timer: float = 0.0
 var _buffered_dash_direction: Vector2 = Vector2.ZERO
 
+var _shockwave_cooldown_timer: float = 0.0
 var _recoil: float = 0.0
 
 @onready var weapon: WeaponPulseCarbineScript = get_node_or_null("WeaponPulseCarbine") as WeaponPulseCarbineScript
@@ -88,6 +94,9 @@ func _ready() -> void:
 	if not EventBus.run_started.is_connected(_on_run_started):
 		EventBus.run_started.connect(_on_run_started)
 
+	if not EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
+		EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
+
 	if overdrive_system != null:
 		overdrive_multiplier = overdrive_system.get_multiplier()
 
@@ -105,6 +114,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_update_timers(delta)
+	_shockwave_cooldown_timer = maxf(_shockwave_cooldown_timer - delta, 0.0)
 	_update_aim_direction()
 
 	if weapon != null:
@@ -343,6 +353,18 @@ func get_dash_cooldown_remaining() -> float:
 	return _dash_cooldown_timer
 
 
+func _on_active_reload_triggered(result: StringName) -> void:
+	if result != &"hit" or is_dead or _shockwave_cooldown_timer > 0.0:
+		return
+	_shockwave_cooldown_timer = SHOCKWAVE_COOLDOWN
+	# Launch speed that decelerates to a stop after exactly SHOCKWAVE_DISTANCE.
+	var speed: float = sqrt(2.0 * EnemyBase.KNOCKBACK_DECEL * SHOCKWAVE_DISTANCE)
+	var targets: Array[EnemyBase] = CombatUtils.get_enemies_in_radius(get_tree(), global_position, SHOCKWAVE_RADIUS)
+	for enemy: EnemyBase in targets:
+		enemy.apply_knockback(global_position.direction_to(enemy.global_position) * speed)
+	JuiceManager.trigger_reload_shockwave(global_position, SHOCKWAVE_RADIUS, targets)
+
+
 func _on_weapon_fired() -> void:
 	_recoil = 1.0
 
@@ -381,6 +403,7 @@ func _on_run_started(_run_seed: int, _is_daily: bool) -> void:
 	is_dead = false
 	visible = true
 	velocity = Vector2.ZERO
+	_shockwave_cooldown_timer = 0.0
 	_dash_cooldown_timer = 0.0
 	_dash_buffer_timer = 0.0
 	_iframe_timer = 0.0
