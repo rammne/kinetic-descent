@@ -177,7 +177,7 @@ func test_active_reload_hit_and_miss() -> void:
 	await wait_seconds(0.2)
 	player.weapon.try_fire()
 	player.weapon.request_reload()
-	await wait_seconds(0.2)
+	await wait_seconds(0.33)
 	player.weapon.request_reload()
 	check(player.weapon.is_jammed(), "early press jams")
 	EventBus.active_reload_triggered.disconnect(on_reload)
@@ -290,6 +290,7 @@ func test_attack_button_hits_active_reload() -> void:
 	await wait_until(func() -> bool: return weapon._reload_elapsed >= 0.48, 1.0)
 	await _press(&"fire")
 	check(weapon.is_overcharged() and not weapon.is_reloading(), "attack in the sweet spot overcharges")
+	await wait_seconds(0.2)
 
 	weapon._current_ammo = 5
 	weapon.request_reload()
@@ -341,3 +342,61 @@ func test_impact_frames_are_rate_limited_and_optional() -> void:
 	JuiceManager.trigger_impact_frame(Vector2.ZERO, 2)
 	check_eq(JuiceManager._impact_start_usec, started, "disabled by the accessibility option")
 	GameSettings.screen_flashes_enabled = true
+
+
+func test_reload_pressed_as_the_mag_runs_dry_does_not_jam() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	var weapon := player.weapon
+	weapon._current_ammo = 1
+	weapon.try_fire()
+	check(weapon.is_reloading(), "the empty gun reloads by itself")
+	await wait_seconds(0.15)
+	await _press(&"reload")
+	check(not weapon.is_jammed(), "pressing Reload at the same moment is ignored")
+	await wait_until(func() -> bool: return weapon._reload_elapsed >= 0.48, 1.0)
+	await _press(&"reload")
+	check(weapon.is_overcharged(), "the sweet spot is still available afterwards")
+	weapon.try_fire()
+	weapon.request_reload()
+	check(not weapon.is_reloading(), "a double press does not restart the reload")
+
+
+func test_sweet_spot_edges_are_forgiving() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	var weapon := player.weapon
+	for elapsed: float in [0.39, 0.65]:
+		weapon._overcharge_timer = 0.0
+		weapon._start_reload()
+		weapon._reload_elapsed = elapsed
+		weapon.request_reload()
+		check(weapon.is_overcharged(), "%.2fs counts as a hit" % elapsed)
+	for elapsed: float in [0.36, 0.68]:
+		weapon._start_reload()
+		weapon._reload_elapsed = elapsed
+		weapon.request_reload()
+		check(weapon.is_jammed(), "%.2fs still jams" % elapsed)
+
+
+func test_reload_bar_stays_on_screen() -> void:
+	var reticle := spawn("res://scenes/ui/reticle.tscn") as Reticle
+	spawn_player()
+	await wait_physics(3)
+	var view: Vector2 = reticle._canvas.get_viewport_rect().size
+	for corner: Vector2 in [Vector2.ZERO, Vector2(view.x, 0.0), Vector2(0.0, view.y), view]:
+		var bar := Rect2(reticle._place_bar(corner) - Reticle.BAR_SIZE * 0.5, Reticle.BAR_SIZE)
+		check(Rect2(Vector2.ZERO, view).encloses(bar), "bar fits with the cursor at %s" % corner)
+
+
+func test_reticle_follows_the_input_device() -> void:
+	var reticle := spawn("res://scenes/ui/reticle.tscn") as Reticle
+	var touch := InputEventScreenTouch.new()
+	reticle._input(touch)
+	var mouse := InputEventMouseMotion.new()
+	mouse.device = InputEvent.DEVICE_ID_EMULATION
+	reticle._input(mouse)
+	check(reticle._touch_mode, "mouse events emulated from touch keep the ship reticle")
+	mouse.device = 0
+	reticle._input(mouse)
+	check(not reticle._touch_mode, "a real mouse brings the cursor reticle back")
