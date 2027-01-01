@@ -233,6 +233,78 @@ func test_buzzsaw_and_cluster_rounds() -> void:
 	check_near(bystander.current_hp, 245.0, "Cluster Rounds: a split kill explodes")
 
 
+func test_every_overclock_changes_the_ship_and_its_shots() -> void:
+	var player := spawn_player()
+	var installed: Array = []
+	var listen := func(mod: Resource, _at: Vector2) -> void: installed.append([(mod as OverclockResource).id, (mod as OverclockResource).level])
+	EventBus.overclock_installed.connect(listen)
+	player.weapon.try_fire()
+	var plain: Projectile = get_tree().get_first_node_in_group(Projectile.GROUP_NAME)
+	check_eq(plain._get_bolt_color(), Projectile.COLOR_PLAYER_NORMAL, "shots start out plain")
+	check_near(plain._visual.scale.x, 1.0, "at their normal size")
+	plain.free()
+	_equip([ChainArc.new(), ChainArc.new(), Wildfire.new()])
+	check_eq(installed, [[&"chain_arc", 1], [&"chain_arc", 2], [&"wildfire", 1]], "announced on every pick and upgrade")
+	var colors: Array[Color] = []
+	for i: int in 2:
+		player.weapon._fire_cooldown = 0.0
+		player.weapon.try_fire()
+		var shot: Projectile = get_tree().get_first_node_in_group(Projectile.GROUP_NAME)
+		colors.append(shot._get_trail_color())
+		check_near(shot._visual.scale.x, 1.18, "bigger with three levels drafted")
+		check_near(shot.damage, 18.0, "a new look never changes the damage")
+		shot.free()
+	check(colors[0] != colors[1], "shots take turns wearing each Overclock's color")
+	EventBus.overclock_installed.disconnect(listen)
+
+
+func test_chain_counter_ignores_the_gun() -> void:
+	spawn_player(Vector2(-400, 0))
+	var display := PowerDisplay.new()
+	add_child(display)
+	_equip([ChainArc.new()])
+	var shot_victim := _frozen_enemy(SWARMER, Vector2.ZERO, 1.0)
+	await wait_physics(2)
+	shot_victim.current_hp = 5.0
+	var shot := spawn("res://scenes/combat/projectile.tscn", Vector2(-60, 0)) as Projectile
+	shot.initialize(Vector2.RIGHT, Projectile.OwnerFaction.PLAYER, 950.0, 18.0)
+	var victim_id: int = shot_victim.get_instance_id()
+	check(await wait_until(func() -> bool: return not is_instance_id_valid(victim_id), 1.0), "the shot kills")
+	check_eq(display.chain, 0, "a plain shot is not a chain")
+	var victims: Array[EnemyBase] = []
+	for i: int in 12:
+		victims.append(_frozen_enemy(SWARMER, Vector2(i * 300, 900)))
+	await wait_physics(1)
+	for victim: EnemyBase in victims:
+		victim.take_damage(9999.0)
+	check_eq(display.chain, 12, "every Overclock kill counts")
+	check_eq(PowerDisplay.get_chain_tier(11), 0, "no tier yet at 11")
+	check_eq(PowerDisplay.get_chain_tier(12), 1, "12 is the first tier")
+	check_eq(PowerDisplay.get_chain_tier(60), 3, "60 is the last")
+	await wait_seconds(PowerDisplay.CHAIN_WINDOW + 0.1)
+	check_eq(display.chain, 0, "the chain ends when the kills stop")
+
+
+func test_big_moments_are_paced_and_restore_the_sound() -> void:
+	JuiceManager._clear_world_fx()
+	JuiceManager._dim_last_usec = -JuiceManager.DIM_MIN_INTERVAL_USEC
+	JuiceManager.trigger_dim(0.5, 0.1)
+	check_near(JuiceManager._dim_strength, 0.5, "the arena darkens")
+	JuiceManager.trigger_dim(0.9, 0.1)
+	check_near(JuiceManager._dim_strength, 0.5, "a second one right after is dropped, so it cannot flicker")
+	JuiceManager.trigger_dim(0.9, 0.1, true)
+	check_near(JuiceManager._dim_strength, 0.9, "rare moments still go through")
+	JuiceManager._clear_world_fx()
+	JuiceManager._duck(-12.0)
+	JuiceManager._update_duck(0.016)
+	check(AudioServer.get_bus_volume_db(JuiceManager._sfx_bus_idx) < -8.0, "big hits turn the rest down")
+	for i: int in 60:
+		JuiceManager._update_duck(0.016)
+	check_near(AudioServer.get_bus_volume_db(JuiceManager._sfx_bus_idx), 0.0, "and the sound comes back")
+	for id: StringName in JuiceManager.SFX_MANIFEST:
+		check_eq((JuiceManager._sfx_bank.get(id, []) as Array).size(), (JuiceManager.SFX_MANIFEST[id] as Array).size(), "every %s sound loads" % id)
+
+
 func test_drafting_an_owned_overclock_upgrades_it() -> void:
 	var player := spawn_player()
 	await wait_physics(2)
