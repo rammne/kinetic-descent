@@ -39,7 +39,6 @@ const ORANGE: Color = Color(1.0, 0.52, 0.16)
 const CRIMSON: Color = Color(1.0, 0.117647, 0.337255)
 
 var _player: Player = null
-var _touch_mode: bool = false
 var _reload_age: float = 0.0
 var _result_timer: float = 0.0
 var _cue_played: bool = false
@@ -49,7 +48,6 @@ var _cue_played: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_touch_mode = GameSettings.is_handheld()
 	_canvas.visible = false
 	_canvas.draw.connect(_on_draw)
 	EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
@@ -59,22 +57,12 @@ func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-## Follows the device in use, so a laptop with a touchscreen still gets the cursor version.
-func _input(event: InputEvent) -> void:
-	if event.device == InputEvent.DEVICE_ID_EMULATION:
-		return
-	if event is InputEventScreenTouch or event is InputEventScreenDrag:
-		_touch_mode = true
-	elif event is InputEventMouse:
-		_touch_mode = false
-
-
 func _process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group(Player.GROUP_NAME) as Player
 	var playing: bool = _player != null and not _player.is_dead and not get_tree().paused
 	_canvas.visible = playing
-	var hide_cursor: bool = playing and not _touch_mode
+	var hide_cursor: bool = playing and not TouchInput.active
 	var wanted: Input.MouseMode = Input.MOUSE_MODE_HIDDEN if hide_cursor else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != wanted:
 		Input.mouse_mode = wanted
@@ -106,7 +94,7 @@ func _update_cue(weapon: WeaponPulseCarbine) -> void:
 
 
 func _vibrate(duration_ms: int) -> void:
-	if _touch_mode and GameSettings.vibration_enabled:
+	if TouchInput.active and GameSettings.vibration_enabled:
 		Input.vibrate_handheld(duration_ms)
 
 
@@ -114,8 +102,8 @@ func _on_draw() -> void:
 	if not is_instance_valid(_player):
 		return
 	var weapon: WeaponPulseCarbine = _player.weapon
-	var ui_scale: float = TOUCH_SCALE if _touch_mode else 1.0
-	if not _touch_mode:
+	var ui_scale: float = TOUCH_SCALE if TouchInput.active else 1.0
+	if not TouchInput.active:
 		_draw_crosshair(weapon, _canvas.get_viewport().get_mouse_position())
 
 	# Drawn in a scaled space centered on the bar, so every size below stays in base units.
