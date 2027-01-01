@@ -8,6 +8,8 @@ const KNOCKBACK_DECEL: float = 1300.0
 const SIGHT_MASK: int = 33 # world (1) + destructible (32)
 const STEER_REFRESH: float = 0.25
 const WAYPOINT_REACHED: float = 14.0
+const STALL_SPEED_RATIO: float = 0.3
+const DETOUR_DURATION: float = 0.6
 
 @export_group("Identity")
 @export var archetype: StringName = &"swarmer"
@@ -31,6 +33,7 @@ var _knockback_velocity: Vector2 = Vector2.ZERO
 var _steer_timer: float = 0.0
 var _steer_waypoint: Vector2 = Vector2.ZERO
 var _sees_target: bool = true
+var _detour_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -109,7 +112,7 @@ func _steer_toward(target_position: Vector2, delta: float) -> Vector2:
 	_steer_timer -= delta
 	if _steer_timer <= 0.0 or (not _sees_target and global_position.distance_to(_steer_waypoint) < WAYPOINT_REACHED):
 		_steer_timer = STEER_REFRESH
-		_sees_target = has_line_of_sight(target_position)
+		_sees_target = _detour_timer <= 0.0 and has_line_of_sight(target_position)
 		if not _sees_target:
 			_steer_waypoint = _next_path_point(target_position)
 	return global_position.direction_to(target_position if _sees_target else _steer_waypoint)
@@ -140,3 +143,17 @@ func _physics_process(delta: float) -> void:
 		steer = _compute_move_velocity(delta)
 	velocity = steer + _knockback_velocity
 	move_and_slide()
+
+	_detour_timer = maxf(_detour_timer - delta, 0.0)
+	if steer.length() > 1.0 and get_real_velocity().length() < steer.length() * STALL_SPEED_RATIO and _is_against_cover():
+		# Walking into a pillar: ignore the straight line for a moment and follow the navmesh.
+		_detour_timer = DETOUR_DURATION
+		_steer_timer = 0.0
+
+
+func _is_against_cover() -> bool:
+	for i: int in get_slide_collision_count():
+		var body := get_slide_collision(i).get_collider() as CollisionObject2D
+		if body != null and (body.collision_layer & SIGHT_MASK) != 0:
+			return true
+	return false
