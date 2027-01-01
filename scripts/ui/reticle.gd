@@ -49,7 +49,7 @@ var _cue_played: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_touch_mode = OS.has_feature("mobile")
+	_touch_mode = GameSettings.is_handheld()
 	_canvas.visible = false
 	_canvas.draw.connect(_on_draw)
 	EventBus.active_reload_triggered.connect(_on_active_reload_triggered)

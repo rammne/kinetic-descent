@@ -18,6 +18,11 @@ static func _static_init() -> void:
 		vibration_enabled = bool(config.get_value("accessibility", "vibration", true))
 
 
+## Phones and tablets, as an app or in a browser.
+static func is_handheld() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+
 static func set_aim_assist(enabled: bool) -> void:
 	aim_assist_enabled = enabled
 	_save()
