@@ -686,6 +686,23 @@ def synth_parry_clang(seed: int, var_idx: int) -> Tuple[List[float], List[float]
     return master_stereo(L, R, target_peak_dbfs=-0.5, attack_guard_ms=0.2, tail_fade_ms=85.0, limiter_drive=1.45)
 
 
+def synth_ammo_low(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Short dry bolt tick for the last rounds. The game raises its pitch shot by shot."""
+    rng = random.Random(seed)
+    n = int(0.07 * SR)
+    L, R = new_stereo(n)
+    body = exp_pitch_drop(int(0.05 * SR), 1250.0, 760.0, 0.006, 0.012, 0.15, sat_drive=1.8)
+    mix_mono(L, R, body, gain=0.8, pan=0.0)
+    click_n = int(0.02 * SR)
+    band = Biquad()
+    band.set_bandpass(3400.0 * rng.uniform(0.96, 1.04), 1.6)
+    click = band.process_buffer(white_noise(click_n, rng))
+    for i in range(click_n):
+        click[i] *= math.exp(-(i / SR) * 260.0)
+    mix_mono(L, R, click, gain=1.1, pan=0.0)
+    return master_stereo(L, R, target_peak_dbfs=-3.0, attack_guard_ms=0.2, tail_fade_ms=18.0, limiter_drive=1.2)
+
+
 def synth_reload_hit(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
     """Tactile kinetic bolt-lock + tight sparkling Overcharge micro-arpeggio."""
     rng = random.Random(seed)
@@ -1442,6 +1459,7 @@ def synth_portal_open(seed: int, var_idx: int) -> Tuple[List[float], List[float]
 # ==============================================================================
 
 MANIFEST: List[Tuple[str, Callable[[int, int], Tuple[List[float], List[float]]], int, int]] = [
+    ("ammo_low",      synth_ammo_low,      2, 1501),
     ("parry_clang",   synth_parry_clang,   2, 1001),
     ("reload_hit",    synth_reload_hit,    2, 2001),
     ("reload_miss",   synth_reload_miss,   2, 3001),
