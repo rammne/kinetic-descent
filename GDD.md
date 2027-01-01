@@ -56,15 +56,15 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 
 | Input | Mobile Control | Desktop Fallback | Mechanical Role |
 |---|---|---|---|
-| **Move** | Left floating virtual joystick | `W A S D` | 360° movement; deadzone 12%, full speed at 75% radius |
-| **Aim & Shoot** | Right virtual joystick (auto-fires past 40% drag; tap-aim optional) | Mouse cursor + `LMB` | Precision 360° aiming & firing |
-| **Shove-Parry** | Large primary right-thumb button (bottom-right) | `RMB` or `E` | Knockback all around the ship + 150ms Parry window |
-| **Dash** | Secondary right-thumb button (above-left of Shove) | `Space` or `Shift` | Directional burst along move vector with i-frames |
-| **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading), or tap with the aiming thumb in the sweet spot | `R` (start) · `R` or `LMB` (sweet-spot) | Triggers reload / hits Active Reload sweet-spot |
+| **Move & Face** | Left floating virtual joystick: moves the ship and turns it the same way | `W A S D` moves, mouse turns | 360° movement; deadzone 12%, full speed at 75% radius. The ship keeps its facing when the stick is let go |
+| **Attack** | Large Attack button (bottom-right; anywhere free on the right half works). Hold to fire where the ship faces. It never turns the ship | `LMB` | Firing |
+| **Shove-Parry** | Right-thumb button (left of Attack) | `RMB` or `E` | Frontal knockback cone + 150ms Parry window |
+| **Dash** | Secondary right-thumb button (above-left of Attack) | `Space` or `Shift` | Directional burst along move vector with i-frames |
+| **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading), or press Attack in the sweet spot | `R` (start) · `R` or `LMB` (sweet-spot) | Triggers reload / hits Active Reload sweet-spot |
 
 ### Mobile Input Forgiveness (Skill-Friendly, Never Frustrating)
 - **Input Buffering (100ms)**: Pressing Dash or Shove-Parry slightly before cooldown finishes executes immediately on frame 0.
-- **Parry Leniency**: The shove reaches all around the ship (`85px` radius), so nobody has to turn first, and prioritizes parrying enemy projectiles/lunges over normal knockback. Parried things fly along the aim, or straight back if they came from elsewhere.
+- **Parry Leniency**: Shove cone is generous (`110°` arc, `85px` radius) and prioritizes parrying enemy projectiles/lunges over normal knockback.
 - **Clear View**: On touch the camera ignores the arena walls and zooms in `1.2x`, so the ship stays centered between the thumbs.
 - **Aim Assist (Subtle, Toggleable)**: Light magnetic snapping (`±6°`) toward enemy centers only on touch input; disabled for mouse.
 
@@ -92,7 +92,7 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 - Triggered automatically on empty mag or manually via Reload button.
 - **One place to look**: A magazine bar sits just under the ship on every device and turns into the reload bar when the gun runs dry. One pip per round; the last 25% stand taller and turn orange, then crimson, with a number. A marker sweeps the reload bar over `1.1s`, and the sweet spot swells white while a press will land. It is drawn `1.3x` larger on touch. The mouse crosshair only repeats the ammo color.
 - **Timing cue**: A tick (and a short vibration on touch, with a menu toggle) plays `0.1s` before the sweet spot, so a reaction to it lands inside.
-- **Aim-thumb tap**: On touch, putting the aiming thumb down during a reload counts as the sweet-spot press. A mistimed tap spends the chance but never jams, because the same tap also grabs the aim stick. The Reload button still jams.
+- **Attack press**: On touch, pressing Attack during a reload counts as the sweet-spot press. A mistimed press spends the chance but never jams. The Reload button still jams.
 - **Attack button**: A fresh attack click during a reload counts as the sweet-spot press.
 - **Forgiveness**: Presses in the first `0.3s` of a reload are ignored, so pressing Reload just as the mag runs dry never jams. Presses up to `0.04s` outside the sweet spot still hit, and a press within `0.15s` after a reload does not start another.
 - **Sweet-Spot Window (`0.42s – 0.62s`)**:
