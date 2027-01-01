@@ -1,5 +1,5 @@
 extends Node
-## Centralized game-feel, lightweight geometric VFX/decals, and procedural SFX controller (Issue #09).
+## Centralized game-feel, lightweight geometric VFX, floor debris, and procedural SFX controller (Issue #09).
 ## Runs with PROCESS_MODE_ALWAYS so hitstop/pause never freezes recovery timers.
 
 const HITSTOP_TIME_SCALE: float = 0.001
@@ -45,12 +45,14 @@ const CHAIN_WINDOW_USEC: int = 450000
 const CHAIN_MAX_STEPS: int = 14
 const CHAIN_SFX_GAP_USEC: int = 22000
 
-const MAX_DECALS: int = 40
 const MAX_RINGS: int = 16
 const MAX_SHARDS: int = 140
 const MAX_FLASH_MATERIALS: int = 16
 const MAX_BURSTS: int = 24
 const MAX_DEBRIS_TRIANGLES: int = 420
+## Outlines of the props that break apart. They match the canister and cover scenes.
+const HAZARD_SHAPE: Array[Vector2] = [Vector2(0, -26), Vector2(26, 0), Vector2(0, 26), Vector2(-26, 0)]
+const COVER_SHAPE: Array[Vector2] = [Vector2(-26, -26), Vector2(26, -26), Vector2(26, 26), Vector2(-26, 26)]
 
 const INK: Color = Color(0.02, 0.027, 0.043, 1.0)
 const IMPACT_POSE_USEC: int = 33000
@@ -136,11 +138,9 @@ var _chain_sfx_usec: Dictionary = {}
 var _flash_material_pool: Array[ShaderMaterial] = []
 var _active_flashes: Dictionary = {}
 
-# --- Geometric VFX & Decal Drawers ---
-var _decal_drawer: Node2D = null
+# --- Geometric VFX & Debris Drawers ---
+var _debris_drawer: Node2D = null
 var _vfx_drawer: Node2D = null
-var _decals: Array[Dictionary] = []
-var _decal_write_idx: int = 0
 var _rings: Array[Dictionary] = []
 var _shards: Array[Dictionary] = []
 var _telegraphs: Array[Dictionary] = []
@@ -232,7 +232,7 @@ func register_environment(environment: Environment) -> void:
 	_apply_glow()
 
 
-## Called when the game scene closes, so no decals or Overdrive pulse leak into the menu.
+## Called when the game scene closes, so no debris or Overdrive pulse leak into the menu.
 func reset_scene_effects() -> void:
 	_overdrive_tier = 1
 	_environment = null
@@ -454,7 +454,6 @@ func trigger_thunderclap(pos: Vector2, radius: float, color: Color) -> void:
 	_spawn_ring(pos, 20.0, radius, 0.2, COLOR_WHITE, 11.0)
 	_spawn_ring(pos, 10.0, radius * 0.75, 0.28, color, 5.0)
 	_spawn_triangle_shards(pos, 10, 220.0, 480.0, 0.34, color, 9.0)
-	_add_decal(pos, radius * 0.3, Color(0.05, 0.04, 0.09, 0.5), true)
 	trigger_hitstop(45.0)
 	trigger_screen_shake(10.0, Vector2.DOWN)
 	play_sfx(&"thunderclap", _vfx_rng.randf_range(0.95, 1.05), 0.0)
@@ -573,11 +572,11 @@ func _setup_overlay() -> void:
 
 
 func _setup_vfx_drawers() -> void:
-	_decal_drawer = Node2D.new()
-	_decal_drawer.name = &"JuiceDecalLayer"
-	_decal_drawer.z_index = -5
-	_decal_drawer.draw.connect(_on_draw_decals)
-	add_child(_decal_drawer)
+	_debris_drawer = Node2D.new()
+	_debris_drawer.name = &"JuiceDebrisLayer"
+	_debris_drawer.z_index = -5
+	_debris_drawer.draw.connect(_on_draw_debris)
+	add_child(_debris_drawer)
 
 	_vfx_drawer = Node2D.new()
 	_vfx_drawer.name = &"JuiceVfxLayer"
@@ -823,7 +822,6 @@ func _on_enemy_died(enemy: Node, archetype: StringName, pos: Vector2, _base_poin
 		_spawn_burst(pos, _last_hit_direction(enemy), 48.0, COLOR_WHITE)
 		_spawn_ring(pos, 10.0, 96.0, 0.26, color, 8.0)
 		_shatter_silhouette(enemy, pos, color, 2)
-		_add_decal(pos, 28.0, Color(color.r * 0.45, color.g * 0.45, color.b * 0.45, 0.36), true)
 		play_sfx(&"special_kill", _vfx_rng.randf_range(0.97, 1.03) + od_ratio * 0.05, lerpf(0.0, 1.2, od_ratio))
 	else:
 		trigger_screen_shake(2.0)
@@ -872,8 +870,7 @@ func _on_player_died() -> void:
 
 func _on_cover_destroyed(pos: Vector2) -> void:
 	trigger_screen_shake(5.5)
-	_spawn_triangle_shards(pos, 10, 130.0, 300.0, 0.36, COLOR_SLATE, 9.0)
-	_add_decal(pos, 26.0, Color(0.18, 0.22, 0.30, 0.42), true)
+	_shatter_shape(PackedVector2Array(COVER_SHAPE), Transform2D(0.0, pos), Vector2.ZERO, COLOR_SLATE.lightened(0.25), 2, 1.3)
 	play_sfx(&"cover_shatter", _vfx_rng.randf_range(0.94, 1.06), -1.5)
 
 
@@ -884,8 +881,8 @@ func _on_hazard_detonated(pos: Vector2, radius: float) -> void:
 	trigger_screen_flash(Color(1.0, 0.65, 0.1, 0.14), 0.14)
 	_spawn_ring(pos, 18.0, r, 0.28, COLOR_AMBER, 6.0)
 	_spawn_ring(pos, 10.0, r * 0.7, 0.22, COLOR_WHITE, 3.5)
-	_spawn_triangle_shards(pos, 16, 200.0, 480.0, 0.38, COLOR_AMBER, 10.0)
-	_add_decal(pos, clampf(r * 0.34, 28.0, 62.0), Color(0.32, 0.16, 0.05, 0.48), true)
+	_spawn_triangle_shards(pos, 8, 200.0, 480.0, 0.38, COLOR_AMBER, 10.0)
+	_shatter_shape(PackedVector2Array(HAZARD_SHAPE), Transform2D(0.0, pos), Vector2.ZERO, COLOR_AMBER, 3, 2.6)
 	play_sfx(&"explosion", _vfx_rng.randf_range(0.94, 1.05), 0.5)
 
 
@@ -1182,12 +1179,10 @@ func _archetype_color(archetype: StringName) -> Color:
 
 
 # ==============================================================================
-# Geometric VFX & Capped Decal Ring Buffer
+# Geometric VFX & Floor Debris
 # ==============================================================================
 
 func _clear_world_fx() -> void:
-	_decals.clear()
-	_decal_write_idx = 0
 	_rings.clear()
 	_shards.clear()
 	_telegraphs.clear()
@@ -1197,49 +1192,10 @@ func _clear_world_fx() -> void:
 	_debris_colors.clear()
 	_debris_write_idx = 0
 	if is_inside_tree():
-		if _decal_drawer != null:
-			_decal_drawer.queue_redraw()
+		if _debris_drawer != null:
+			_debris_drawer.queue_redraw()
 		if _vfx_drawer != null:
 			_vfx_drawer.queue_redraw()
-
-
-func _add_decal(pos: Vector2, radius: float, color: Color, jagged: bool) -> void:
-	if not is_inside_tree() or _decal_drawer == null:
-		return
-	var vert_count: int = 8 if jagged else 6
-	var pts := PackedVector2Array()
-	pts.resize(vert_count)
-	var base_rot: float = _vfx_rng.randf_range(0.0, TAU)
-	for i in vert_count:
-		var angle: float = base_rot + (TAU * float(i) / float(vert_count))
-		var r_scale: float = _vfx_rng.randf_range(0.76, 1.12)
-		pts[i] = pos + Vector2.from_angle(angle) * (radius * r_scale)
-
-	var spikes: Array[PackedVector2Array] = []
-	if jagged:
-		for i in 4:
-			var sa: float = base_rot + (TAU * float(i) / 4.0) + _vfx_rng.randf_range(-0.35, 0.35)
-			var dir: Vector2 = Vector2.from_angle(sa)
-			var perp: Vector2 = Vector2(-dir.y, dir.x)
-			var tip: Vector2 = pos + dir * (radius * _vfx_rng.randf_range(1.15, 1.55))
-			var base_center: Vector2 = pos + dir * (radius * 0.52)
-			var half_w: float = radius * _vfx_rng.randf_range(0.18, 0.28)
-			spikes.append(PackedVector2Array([base_center + perp * half_w, tip, base_center - perp * half_w]))
-
-	var decal := {
-		"pos": pos,
-		"radius": radius,
-		"color": color,
-		"pts": pts,
-		"spikes": spikes,
-		"jagged": jagged,
-	}
-	if _decals.size() < MAX_DECALS:
-		_decals.append(decal)
-	else:
-		_decals[_decal_write_idx] = decal
-		_decal_write_idx = (_decal_write_idx + 1) % MAX_DECALS
-	_decal_drawer.queue_redraw()
 
 
 func _age_out(items: Array[Dictionary], delta: float) -> void:
@@ -1280,22 +1236,31 @@ func _shatter_silhouette(enemy: Node, pos: Vector2, color: Color, splits: int) -
 	if body == null or body.polygon.size() < 3:
 		_spawn_triangle_shards(pos, 6, 110.0, 260.0, 0.24, color, 6.5)
 		return
-	var hit: Vector2 = _last_hit_direction(enemy)
+	# The hull skips notches, which would cut a body like the Pouncer's into thin slivers.
+	var hull: PackedVector2Array = Geometry2D.convex_hull(body.polygon)
+	hull.remove_at(hull.size() - 1)
+	_shatter_shape(hull, Transform2D(body.global_rotation, pos), _last_hit_direction(enemy), color, splits)
+
+
+## Cuts a shape into triangles around its middle and sends every piece flying.
+func _shatter_shape(shape: PackedVector2Array, xform: Transform2D, hit: Vector2, color: Color, splits: int, force: float = 1.0) -> void:
+	if not is_inside_tree() or _vfx_drawer == null:
+		return
+	var count: int = shape.size()
 	var center := Vector2.ZERO
-	for vertex: Vector2 in body.polygon:
-		center += vertex / float(body.polygon.size())
-	var xform := Transform2D(body.global_rotation, pos)
-	var count: int = body.polygon.size()
+	for vertex: Vector2 in shape:
+		center += vertex / float(count)
 	for i: int in count:
-		var a: Vector2 = body.polygon[i]
-		var b: Vector2 = body.polygon[(i + 1) % count]
+		var a: Vector2 = shape[i]
+		var b: Vector2 = shape[(i + 1) % count]
 		for part: int in splits:
 			var from: Vector2 = a.lerp(b, float(part) / float(splits))
 			var to: Vector2 = a.lerp(b, float(part + 1) / float(splits))
-			_spawn_fragment(xform * center, xform * from, xform * to, pos, hit, color)
+			_spawn_fragment(xform * center, xform * from, xform * to, xform.origin, hit, color, force)
+	_vfx_drawer.queue_redraw()
 
 
-func _spawn_fragment(a: Vector2, b: Vector2, c: Vector2, origin: Vector2, hit: Vector2, color: Color) -> void:
+func _spawn_fragment(a: Vector2, b: Vector2, c: Vector2, origin: Vector2, hit: Vector2, color: Color, force: float = 1.0) -> void:
 	if _shards.size() >= MAX_SHARDS:
 		_shards.remove_at(0)
 	var middle: Vector2 = (a + b + c) / 3.0
@@ -1303,7 +1268,7 @@ func _spawn_fragment(a: Vector2, b: Vector2, c: Vector2, origin: Vector2, hit: V
 	_shards.append({
 		"kind": 2,
 		"pos": middle,
-		"vel": hit * _vfx_rng.randf_range(210.0, 430.0) + outward * _vfx_rng.randf_range(90.0, 210.0),
+		"vel": hit * _vfx_rng.randf_range(210.0, 430.0) + outward * _vfx_rng.randf_range(90.0, 210.0) * force,
 		"rot": 0.0,
 		"spin": _vfx_rng.randf_range(-11.0, 11.0),
 		"age": 0.0,
@@ -1326,7 +1291,7 @@ func _settle_debris(fragment: Dictionary) -> void:
 			_debris_points[_debris_write_idx] = xform * (local * 0.9)
 			_debris_colors[_debris_write_idx] = tone
 			_debris_write_idx = (_debris_write_idx + 1) % _debris_points.size()
-	_decal_drawer.queue_redraw()
+	_debris_drawer.queue_redraw()
 
 
 func _batch_triangle(a: Vector2, b: Vector2, c: Vector2, color: Color) -> void:
@@ -1412,20 +1377,10 @@ func _spawn_spark_burst(pos: Vector2, dir: Vector2, count: int, min_spd: float, 
 	_vfx_drawer.queue_redraw()
 
 
-func _on_draw_decals() -> void:
-	if _decal_drawer == null:
+func _on_draw_debris() -> void:
+	if _debris_drawer == null:
 		return
-	for decal: Dictionary in _decals:
-		var pts: PackedVector2Array = decal["pts"] as PackedVector2Array
-		var col: Color = decal["color"] as Color
-		_decal_drawer.draw_colored_polygon(pts, col)
-		if bool(decal["jagged"]):
-			var spikes: Array = decal["spikes"] as Array
-			for spike: PackedVector2Array in spikes:
-				_decal_drawer.draw_colored_polygon(spike, col)
-			var core_col := Color(0.02, 0.02, 0.03, col.a * 0.65)
-			_decal_drawer.draw_circle(decal["pos"] as Vector2, float(decal["radius"]) * 0.34, core_col)
-	_draw_triangles(_decal_drawer, _debris_points, _debris_colors)
+	_draw_triangles(_debris_drawer, _debris_points, _debris_colors)
 
 
 func _on_draw_vfx() -> void:
