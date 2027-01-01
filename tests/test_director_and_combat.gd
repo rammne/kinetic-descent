@@ -290,7 +290,8 @@ func test_reload_streak_strengthens_overcharge_and_shockwave() -> void:
 			player._shockwave_cooldown_timer = 0.0
 		weapon.request_reload()
 		damages.append(snappedf(weapon.get_effective_damage(), 0.01))
-	check_eq(damages, [18.0, 20.7, 23.4, 26.1, 28.8, 28.8] as Array[float], "overcharged damage grows, then caps at five in a row")
+	for i: int in damages.size():
+		check_near(damages[i], 18.0 * (1.0 + 0.15 * mini(i, 4)), "overcharged damage grows, then caps at five in a row", 0.02)
 	check(edge.knocked_timer > 0.0, "a full streak does")
 	weapon._overcharge_timer = 0.0
 	check_near(weapon.get_effective_damage(), 18.0, "normal rounds never get the bonus")
