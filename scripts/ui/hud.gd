@@ -795,6 +795,8 @@ func _on_player_died() -> void:
 
 
 func _on_overdrive_changed(multiplier: float, tier: int) -> void:
+	if tier > _overdrive_tier and tier >= 3:
+		show_callout("%s!" % TIER_NAMES[tier - 1], TIER_COLORS[tier - 1])
 	set_overdrive(multiplier, tier, true)
 
 
