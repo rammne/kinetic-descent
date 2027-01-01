@@ -196,8 +196,6 @@ func _handle_player_projectile_hit(target: Node) -> void:
 
 func _handle_enemy_projectile_hit(target: Node) -> void:
 	if target.is_in_group(&"player") or target is Player:
-		if target.has_method(&"is_invulnerable") and bool(target.call(&"is_invulnerable")):
-			return
 		var target_id: int = target.get_instance_id()
 		if _hit_ids.has(target_id):
 			return

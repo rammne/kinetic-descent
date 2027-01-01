@@ -13,7 +13,7 @@ const TURN_SPEED: float = 1.9
 const SLAM_TRIGGER_RANGE: float = 70.0
 const SLAM_RADIUS: float = 92.0
 const WINDUP_DURATION: float = 0.6
-# The shockwave hurts only when it finishes expanding, so there is time to dodge out or behind.
+# The shockwave hurts only when it finishes expanding, so there is time to step out of it.
 const SLAM_DURATION: float = 0.18
 const RECOVER_DURATION: float = 1.3
 const SLAM_COLOR: Color = Color(0.541176, 0.168627, 0.886275, 0.9)

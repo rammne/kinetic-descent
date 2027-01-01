@@ -635,8 +635,6 @@ func _connect_events() -> void:
 		EventBus.player_damaged.connect(_on_player_damaged)
 	if not EventBus.player_died.is_connected(_on_player_died):
 		EventBus.player_died.connect(_on_player_died)
-	if not EventBus.dash_triggered.is_connected(_on_dash_triggered):
-		EventBus.dash_triggered.connect(_on_dash_triggered)
 	if not EventBus.cover_destroyed.is_connected(_on_cover_destroyed):
 		EventBus.cover_destroyed.connect(_on_cover_destroyed)
 	if not EventBus.hazard_detonated.is_connected(_on_hazard_detonated):
@@ -662,8 +660,6 @@ func _disconnect_events() -> void:
 		EventBus.player_damaged.disconnect(_on_player_damaged)
 	if EventBus.player_died.is_connected(_on_player_died):
 		EventBus.player_died.disconnect(_on_player_died)
-	if EventBus.dash_triggered.is_connected(_on_dash_triggered):
-		EventBus.dash_triggered.disconnect(_on_dash_triggered)
 	if EventBus.cover_destroyed.is_connected(_on_cover_destroyed):
 		EventBus.cover_destroyed.disconnect(_on_cover_destroyed)
 	if EventBus.hazard_detonated.is_connected(_on_hazard_detonated):
@@ -789,12 +785,6 @@ func _on_player_died() -> void:
 	trigger_hitstop(110.0)
 	trigger_slow_motion(0.3, 450.0)
 	_shatter_silhouette(player, player.global_position, COLOR_WHITE, 3)
-
-
-func _on_dash_triggered(pos: Vector2, direction: Vector2) -> void:
-	trigger_screen_shake(1.8, -direction)
-	_spawn_spark_burst(pos, -direction, 6, 140.0, 280.0, 0.16, COLOR_CYAN, 0.75, 10.0)
-	play_sfx(&"dash", _vfx_rng.randf_range(0.96, 1.07), -2.5)
 
 
 func _on_cover_destroyed(pos: Vector2) -> void:

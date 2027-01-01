@@ -23,29 +23,6 @@ func _director() -> AIDirector:
 	return director
 
 
-# --- Input buffer ---
-
-func test_dash_pressed_just_early_is_buffered() -> void:
-	var player := spawn_player()
-	await wait_physics(2)
-	player.perform_dash(Vector2.RIGHT)
-	await wait_seconds(player.dash_cooldown - 0.05)
-	check(not player.can_dash(), "dash still cooling down when pressed")
-	player.perform_dash(Vector2.UP)
-	await wait_physics(5)
-	check(player.is_dashing(), "early press fires once the cooldown ends")
-
-
-func test_dash_pressed_too_early_is_dropped() -> void:
-	var player := spawn_player()
-	await wait_physics(2)
-	player.perform_dash(Vector2.RIGHT)
-	await wait_seconds(player.dash_cooldown - 0.4)
-	player.perform_dash(Vector2.UP)
-	await wait_seconds(0.5)
-	check(player.can_dash(), "press 400ms early does not fire")
-
-
 # --- Enemies ---
 
 func test_bulwark_armor_and_rear_core() -> void:
@@ -63,23 +40,22 @@ func test_bulwark_armor_and_rear_core() -> void:
 	check_near(bulwark.current_hp, 175.0, "rear bullet deals 18 x 2.5")
 
 
-func test_bulwark_slam_hits_and_can_be_dodged() -> void:
+func test_bulwark_slam_hits_and_can_be_outrun() -> void:
 	var player := spawn_player()
 	var bulwark := spawn(BULWARK, Vector2(60, 0)) as Bulwark
 	await wait_seconds(0.8 + Bulwark.WINDUP_DURATION + Bulwark.SLAM_DURATION + 0.15)
 	check_near(player.current_hp, 75.0, "unanswered slam deals 25")
-	check(await wait_until(func() -> bool: return bulwark._state == Bulwark.State.SLAM, 5.0), "the Bulwark slams again")
-	player.perform_dash(player.global_position.direction_to(bulwark.global_position))
-	await wait_seconds(0.3)
-	check_near(player.current_hp, 75.0, "dodging through the slam avoids it")
-	check_near(bulwark.get_hit_multiplier(player.global_position.direction_to(bulwark.global_position)), 2.5, "and leaves the rear core open")
+	check(await wait_until(func() -> bool: return bulwark._state == Bulwark.State.WINDUP, 5.0), "the Bulwark winds up again")
+	player.set_virtual_move_input(Vector2.LEFT)
+	await wait_seconds(1.0)
+	check_near(player.current_hp, 75.0, "running out of the ring avoids it")
 
 
-func test_dodging_sideways_beats_a_pouncer_lunge() -> void:
+func test_sidestepping_beats_a_pouncer_lunge() -> void:
 	var player := spawn_player()
 	var pouncer := spawn(POUNCER, Vector2(370, 0)) as Pouncer
 	check(await wait_until(func() -> bool: return pouncer._state == Pouncer.State.LUNGE, 4.0), "the Pouncer lunges")
-	player.perform_dash(Vector2.UP)
+	player.set_virtual_move_input(Vector2.UP)
 	await wait_seconds(0.5)
 	check_near(player.current_hp, 100.0, "the lunge misses")
 	check(pouncer._state == Pouncer.State.RECOVER, "and leaves it open to shots")
@@ -279,38 +255,40 @@ func test_holding_attack_never_jams() -> void:
 	check_eq(results, [&"normal"] as Array[StringName], "holding fire through a reload is a normal reload")
 
 
-func test_dodge_in_the_sweet_spot_lands_the_active_reload() -> void:
+func test_landed_reload_pushes_nearby_enemies_back() -> void:
 	var player := spawn_player()
+	var ring: Array[EnemyBase] = []
+	for i: int in 6:
+		var enemy := spawn(SWARMER, Vector2.from_angle(i * TAU / 6.0) * 40.0) as EnemyBase
+		enemy.move_speed = 0.0
+		ring.append(enemy)
+	var far := spawn(SWARMER, Vector2(200, 0)) as EnemyBase
+	far.move_speed = 0.0
 	await wait_physics(2)
-	var weapon := player.weapon
-	for elapsed: float in [0.1, 0.35, 0.5, 0.8]:
-		weapon._overcharge_timer = 0.0
-		weapon._start_reload()
-		weapon._reload_elapsed = elapsed
-		player.perform_dash(Vector2.RIGHT)
-		check(player.is_dashing(), "the dodge itself always happens")
-		check(not weapon.is_jammed(), "a dodge at %.2fs never jams" % elapsed)
-		check_eq(weapon.is_overcharged(), elapsed == 0.5, "a dodge at %.2fs only hits inside the sweet spot" % elapsed)
-		check_eq(weapon.can_attempt_active_reload(), elapsed != 0.5, "a dodge at %.2fs keeps the chance unless it hits" % elapsed)
-		await wait_seconds(player.dash_cooldown + 0.05)
+	EventBus.active_reload_triggered.emit(&"miss")
+	check(ring[0].knocked_timer <= 0.0, "a miss pushes nobody")
+	EventBus.active_reload_triggered.emit(&"hit")
+	check(far.knocked_timer <= 0.0, "an enemy out of reach is not pushed")
+	await wait_seconds(0.55)
+	for enemy: EnemyBase in ring:
+		check_near(enemy.global_position.length(), 130.0, "pushed about 90px outward", 12.0)
+	check_near(ring[0].current_hp, ring[0].max_hp, "the push deals no damage")
 
 
-func test_dodge_reload_needs_a_real_dodge() -> void:
-	var player := spawn_player()
+func test_shockwave_cannot_be_spammed() -> void:
+	spawn_player()
+	var enemy := spawn(SWARMER, Vector2(40, 0)) as EnemyBase
+	enemy.move_speed = 0.0
 	await wait_physics(2)
-	var weapon := player.weapon
-	player.perform_dash(Vector2.RIGHT)
-	weapon._start_reload()
-	weapon._reload_elapsed = 0.5
-	player.perform_dash(Vector2.RIGHT)
-	check(not weapon.is_overcharged(), "pressing Dodge on cooldown does not reload")
-	await wait_seconds(player.dash_cooldown - 0.05)
-	player.perform_dash(Vector2.RIGHT)
-	weapon._overcharge_timer = 0.0
-	weapon._start_reload()
-	weapon._reload_elapsed = 0.45
-	await wait_seconds(0.12)
-	check(weapon.is_overcharged(), "a buffered dodge counts when it fires")
+	EventBus.active_reload_triggered.emit(&"hit")
+	enemy.knocked_timer = 0.0
+	enemy.global_position = Vector2(40, 0)
+	EventBus.active_reload_triggered.emit(&"hit")
+	check(enemy.knocked_timer <= 0.0, "a second one right after does nothing")
+	await wait_seconds(Player.SHOCKWAVE_COOLDOWN + 0.05)
+	enemy.global_position = Vector2(40, 0)
+	EventBus.active_reload_triggered.emit(&"hit")
+	check(enemy.knocked_timer > 0.0, "it is ready again by the next magazine")
 
 
 func test_impact_frames_are_rate_limited_and_optional() -> void:
@@ -439,8 +417,7 @@ func test_attack_press_hits_active_reload_and_never_jams() -> void:
 
 func test_touch_buttons_are_big_and_do_not_overlap() -> void:
 	var touch := spawn("res://scenes/ui/touch_controls.tscn") as TouchControls
-	var ids: Array[StringName] = [&"attack", &"dodge", &"reload"]
-	check(touch.get_button_radius(&"dodge") > touch.get_button_radius(&"reload"), "Dodge is the easier one to hit")
+	var ids: Array[StringName] = [&"attack", &"reload"]
 	for i: int in ids.size():
 		for j: int in range(i + 1, ids.size()):
 			var gap: float = touch.get_button_center(ids[i]).distance_to(touch.get_button_center(ids[j]))

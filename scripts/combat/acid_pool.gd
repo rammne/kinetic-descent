@@ -33,7 +33,7 @@ func _physics_process(delta: float) -> void:
 	if _tick_timer > 0.0:
 		return
 	var player := get_tree().get_first_node_in_group(&"player") as Player
-	if player == null or player.is_invulnerable():
+	if player == null:
 		return
 	if player.global_position.distance_to(global_position) <= radius:
 		player.take_damage(tick_damage, global_position)

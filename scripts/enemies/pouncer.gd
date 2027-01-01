@@ -1,7 +1,7 @@
 class_name Pouncer
 extends EnemyBase
 ## Stalks the player, coils with a white laser-line telegraph, lunges, then recovers.
-## The lunge direction locks when it starts, so a dodge to the side makes it miss. A blast or
+## The lunge direction locks when it starts, so a sidestep makes it miss. A blast or
 ## stun cancels a coil or lunge in progress (#07).
 
 enum State { STALK, COIL, LUNGE, RECOVER }
