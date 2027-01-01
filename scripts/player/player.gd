@@ -54,6 +54,9 @@ const PARRY_OUTLINE_COLOR: Color = Color(0.0, 0.960784, 1.0, 1.0)
 @export var shove_arc_degrees: float = 110.0
 @export var shove_radius: float = 85.0
 
+@export_group("Input Forgiveness")
+@export var input_buffer_window: float = 0.1
+
 var current_hp: float = 100.0
 var overdrive_multiplier: float = 1.0
 var is_dead: bool = false
@@ -82,6 +85,10 @@ var _parry_window_timer: float = 0.0
 var _active_shove_direction: Vector2 = Vector2.RIGHT
 var _parry_landed_this_shove: bool = false
 var _shove_hit_ids: Dictionary = {}
+
+var _dash_buffer_timer: float = 0.0
+var _buffered_dash_direction: Vector2 = Vector2.ZERO
+var _shove_buffer_timer: float = 0.0
 
 var _shove_query_shape: CircleShape2D = CircleShape2D.new()
 var _shove_query_params: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
@@ -146,6 +153,8 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("shove_parry"):
 		perform_shove_parry(aim_direction)
 
+	_consume_buffered_inputs(delta)
+
 	if _is_dashing:
 		var dash_speed: float = dash_distance / maxf(dash_duration, 0.001)
 		var step_time: float = minf(delta, _dash_timer)
@@ -182,6 +191,20 @@ func _update_timers(delta: float) -> void:
 	if _iframe_timer > 0.0:
 		_iframe_timer = maxf(_iframe_timer - delta, 0.0)
 	_invulnerable = _iframe_timer > 0.0
+
+
+## Fires a Dash/Shove that was pressed up to `input_buffer_window` early (GDD §3).
+## Runs after cooldowns tick, so the action lands on the first frame it is legal.
+func _consume_buffered_inputs(delta: float) -> void:
+	if _dash_buffer_timer > 0.0:
+		if can_dash():
+			perform_dash(_buffered_dash_direction)
+		_dash_buffer_timer = maxf(_dash_buffer_timer - delta, 0.0)
+
+	if _shove_buffer_timer > 0.0:
+		if _shove_cooldown_timer <= 0.0:
+			perform_shove_parry(aim_direction)
+		_shove_buffer_timer = maxf(_shove_buffer_timer - delta, 0.0)
 
 
 func _get_move_input() -> Vector2:
@@ -254,7 +277,11 @@ func take_damage(amount: float, source_position: Vector2 = Vector2.ZERO) -> void
 
 func perform_dash(direction: Vector2) -> void:
 	if not can_dash():
+		if not is_dead:
+			_buffered_dash_direction = direction
+			_dash_buffer_timer = input_buffer_window
 		return
+	_dash_buffer_timer = 0.0
 
 	var move_input: Vector2 = _get_move_input()
 	var resolved_dir: Vector2 = direction
@@ -330,8 +357,12 @@ func get_dash_cooldown_remaining() -> float:
 
 
 func perform_shove_parry(direction: Vector2) -> void:
-	if is_dead or _shove_cooldown_timer > 0.0:
+	if is_dead:
 		return
+	if _shove_cooldown_timer > 0.0:
+		_shove_buffer_timer = input_buffer_window
+		return
+	_shove_buffer_timer = 0.0
 
 	var resolved_dir: Vector2 = direction
 	if resolved_dir.length_squared() <= 0.0001:
