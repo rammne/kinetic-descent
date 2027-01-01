@@ -47,7 +47,7 @@ func _hop(player: Player, from: Vector2, hops_left: int, struck: Array) -> void:
 			continue
 		struck.append(target.get_instance_id())
 		var at: Vector2 = target.global_position
-		JuiceManager.trigger_chain_arc(from, at)
+		JuiceManager.trigger_wire_hop(from, at)
 		if hops_left > 1:
 			_queue_hop(player, at, hops_left - 1, struck)
 		target.take_damage(player.weapon.damage * scaled(0.5, 0.65, 0.8), from.direction_to(at))

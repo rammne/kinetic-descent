@@ -34,7 +34,7 @@ func _burst(player: Player, position: Vector2, direction: Vector2, size: float) 
 	var reach: float = scaled(120.0, 140.0, 160.0) * size * (BUZZSAW_REACH if buzzsaw else 1.0)
 	var damage: float = scaled(20.0, 28.0, 38.0) * size * (BUZZSAW_DAMAGE if buzzsaw else 1.0)
 	var half_cone: float = deg_to_rad(scaled(45.0, 65.0, 180.0))
-	JuiceManager.trigger_shrapnel(position, direction, reach, half_cone)
+	JuiceManager.trigger_shrapnel(position, direction, reach, half_cone, buzzsaw)
 	var left: int = int(scaled(3, 5, 8))
 	for target: EnemyBase in CombatUtils.get_nearest_enemies(player.get_tree(), position, reach, 999):
 		var toward: Vector2 = position.direction_to(target.global_position)

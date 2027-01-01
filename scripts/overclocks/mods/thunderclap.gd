@@ -25,6 +25,10 @@ func on_kill(player: Node, _enemy: Node, _position: Vector2, _overdrive_mult: fl
 	player.get_tree().create_timer(STRIKE_DELAY, false).timeout.connect(_strike.bind(player))
 
 
+func get_charge() -> float:
+	return float(_kills) / scaled(12.0, 10.0, 8.0)
+
+
 func _strike(player: Player) -> void:
 	var radius: float = scaled(120.0, 145.0, 175.0)
 	var target: EnemyBase = _find_thickest_crowd(player, radius)
@@ -33,9 +37,11 @@ func _strike(player: Player) -> void:
 		_kills = int(scaled(12, 10, 8)) - 1
 		return
 	var at: Vector2 = target.global_position
-	JuiceManager.trigger_thunderclap(at, radius, accent_color)
+	var victims: Array[EnemyBase] = CombatUtils.get_enemies_in_radius(player.get_tree(), at, radius)
+	JuiceManager.trigger_thunderclap(at, radius, accent_color, victims)
 	if OverclockFusion.is_active(&"hailstorm"):
-		for enemy: EnemyBase in CombatUtils.get_enemies_in_radius(player.get_tree(), at, radius):
+		JuiceManager.trigger_ice_shatter(at, radius)
+		for enemy: EnemyBase in victims:
 			enemy.apply_freeze(CryoVent.FREEZE_DURATION)
 	CombatUtils.explode(player.get_tree(), at, radius, scaled(60.0, 85.0, 120.0))
 

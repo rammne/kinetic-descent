@@ -26,3 +26,7 @@ func on_active_reload(player: Node, position: Vector2) -> void:
 		well.fire = OverclockFusion.get_owned(&"wildfire") as Wildfire
 	well.position = position + source.aim_direction * THROW_DISTANCE
 	source.get_parent().add_child.call_deferred(well)
+
+
+func get_charge() -> float:
+	return minf(float(RunState.reload_streak) / (scaled(5.0, 4.0, 3.0) - 1.0), 1.0)

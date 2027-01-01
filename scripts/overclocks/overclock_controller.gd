@@ -22,10 +22,12 @@ func equip(overclock: Resource) -> void:
 	var owned: OverclockResource = _find_owned(mod.id)
 	if owned != null:
 		owned.set_level(owned.level + 1)
+		EventBus.overclock_installed.emit(owned, _player.global_position)
 	else:
 		var owned_ids: Array = _get_active().map(func(other: OverclockResource) -> StringName: return other.id)
 		RunState.active_overclocks.append(mod)
 		mod.on_equipped(_player)
+		EventBus.overclock_installed.emit(mod, _player.global_position)
 		for fusion: Dictionary in OverclockFusion.get_unlocked_by(mod.id, owned_ids):
 			EventBus.overclock_fused.emit(fusion, _player.global_position)
 	refresh_modifiers()
@@ -45,11 +47,16 @@ func refresh_modifiers() -> void:
 	var fire_rate: float = 1.0
 	var pierce: int = 0
 	var sweet_spot: float = 1.0
+	var levels: int = 0
+	var tints: Array[Color] = []
 	for mod: OverclockResource in _get_active():
 		fire_rate *= mod.fire_rate_multiplier
 		pierce += mod.bonus_pierce
+		levels += mod.level
+		tints.append(mod.accent_color)
 		sweet_spot *= mod.active_reload_sweet_spot_scale
 	_player.weapon.set_overclock_modifiers(fire_rate, pierce, sweet_spot)
+	_player.weapon.set_shot_look(tints, levels)
 
 
 func _get_active() -> Array[OverclockResource]:

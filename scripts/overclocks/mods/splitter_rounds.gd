@@ -44,6 +44,7 @@ func _split(player: Player, position: Vector2, direction: Vector2, damage: float
 		# Fans out before curving in, so the split itself can be seen.
 		var fan: float = deg_to_rad(50.0) * (float(i) - float(targets.size() - 1) * 0.5)
 		shot.initialize(direction.rotated(fan), Projectile.OwnerFaction.PLAYER, SPLIT_SPEED, damage, 0, overcharged)
+		shot.set_look(accent_color, 1.5)
 		shot.lifetime = SPLIT_LIFETIME
 		shot.split_generation = generation
 		shot.seek_target = targets[i]
