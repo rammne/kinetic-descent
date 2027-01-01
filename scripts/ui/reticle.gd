@@ -231,7 +231,7 @@ func _draw_reload_bar(weapon: WeaponPulseCarbine, center: Vector2) -> void:
 	_canvas.draw_rect(playhead, CRIMSON if jammed else (CYAN if is_live else WHITE))
 
 
-## "x3" left of the bar from the second hit on. A lost streak hangs there in crimson, struck out.
+## "x3" left of the bar from the second hit on. A lost streak hangs there in crimson.
 func _draw_streak() -> void:
 	var lost: bool = _lost_streak_timer > 0.0
 	var streak: int = _lost_streak if lost else RunState.reload_streak
@@ -245,9 +245,6 @@ func _draw_streak() -> void:
 	var origin := Vector2(-BAR_SIZE.x * 0.5 - 12.0 - width, float(font_size) * 0.36)
 	_canvas.draw_string_outline(UiKit.DISPLAY_FONT, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 10, INK)
 	_canvas.draw_string(UiKit.DISPLAY_FONT, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
-	if lost:
-		_canvas.draw_line(Vector2(origin.x - 5.0, 0.0), Vector2(origin.x + width + 5.0, 0.0), INK, 9.0)
-		_canvas.draw_line(Vector2(origin.x - 4.0, 0.0), Vector2(origin.x + width + 4.0, 0.0), CRIMSON, 4.0)
 
 
 func _centered(center: Vector2, size: Vector2) -> Rect2:
