@@ -43,6 +43,6 @@ func _on_scores_fetched(mode: StringName, entries: Array[Dictionary]) -> void:
 
 
 func _add_cell(text: String, color: Color) -> void:
-	var cell: Label = UiKit.label(text, 18, color)
+	var cell: Label = UiKit.label(text, 23, color)
 	cell.custom_minimum_size.x = 130.0
 	_grid.add_child(cell)

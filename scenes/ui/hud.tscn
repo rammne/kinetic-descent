@@ -1,6 +1,7 @@
 [gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
+[ext_resource type="FontFile" path="res://assets/fonts/BarlowCondensed-ExtraBoldItalic.ttf" id="display_font"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_seg"]
 bg_color = Color(0.0862745, 0.109804, 0.156863, 0.92)
@@ -93,13 +94,17 @@ modulate = Color(0, 0.960784, 1, 1)
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_outline_color = Color(0.02, 0.027, 0.043, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 15
 text = "ARMOR / HP"
 
 [node name="HPValueLabel" type="Label" parent="Root/TopLeftHP/HeaderRow"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
+theme_override_colors/font_outline_color = Color(0.02, 0.027, 0.043, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 20
 text = "100 / 100"
 horizontal_alignment = 2
 
@@ -211,7 +216,10 @@ alignment = 1
 [node name="MultiplierLabel" type="Label" parent="Root/TopCenterOverdrive/MultiplierRow"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 30
+theme_override_fonts/font = ExtResource("display_font")
+theme_override_colors/font_outline_color = Color(0.02, 0.027, 0.043, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 38
 text = "1.0x"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -226,7 +234,8 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_tier_badge")
 modulate = Color(0.658824, 0.705882, 0.784314, 1)
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 12
+theme_override_fonts/font = ExtResource("display_font")
+theme_override_font_sizes/font_size = 15
 text = "COLD"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -268,14 +277,19 @@ theme_override_constants/separation = 2
 modulate = Color(0, 0.960784, 1, 1)
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_outline_color = Color(0.02, 0.027, 0.043, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 16
 text = "FLOOR 01"
 horizontal_alignment = 2
 
 [node name="ScoreLabel" type="Label" parent="Root/TopRightInfo"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 28
+theme_override_fonts/font = ExtResource("display_font")
+theme_override_colors/font_outline_color = Color(0.02, 0.027, 0.043, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 35
 text = "0"
 horizontal_alignment = 2
 
@@ -293,7 +307,9 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 15
+theme_override_colors/font_outline_color = Color(0.02, 0.027, 0.043, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 19
 text = "+0"
 horizontal_alignment = 2
 
@@ -328,7 +344,8 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_callout")
 [node name="CalloutLabel" type="Label" parent="Root/BottomCenterCombat/CalloutSlot/CalloutPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
+theme_override_fonts/font = ExtResource("display_font")
+theme_override_font_sizes/font_size = 20
 text = "PERFECT PARRY!"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -396,7 +413,8 @@ alignment = 1
 [node name="AmmoCurrentLabel" type="Label" parent="Root/BottomCenterCombat/AmmoPanel/AmmoRow"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 26
+theme_override_fonts/font = ExtResource("display_font")
+theme_override_font_sizes/font_size = 32
 text = "24"
 vertical_alignment = 1
 
@@ -405,7 +423,7 @@ modulate = Color(0.658824, 0.705882, 0.784314, 0.88)
 layout_mode = 2
 size_flags_vertical = 8
 mouse_filter = 2
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 19
 text = "/ 24"
 vertical_alignment = 2
 
@@ -415,6 +433,6 @@ modulate = Color(0, 0.960784, 1, 1)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 14
 text = "  OVERCHARGED"
 vertical_alignment = 1
