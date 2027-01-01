@@ -267,3 +267,77 @@ func test_special_cap_is_respected() -> void:
 		await wait_physics()
 		worst = maxi(worst, director._count_specials())
 	check_eq(worst, 2, "floor 1 allows exactly 2 simultaneous Specials")
+
+
+# --- Reload on attack, shove impact ---
+
+func _press(action: StringName) -> void:
+	Input.action_press(action)
+	await wait_physics(2)
+	Input.action_release(action)
+	await wait_physics(1)
+
+
+func test_attack_button_hits_active_reload() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	var weapon := player.weapon
+	weapon._current_ammo = 5
+	weapon.request_reload()
+	await wait_seconds(0.1)
+	await _press(&"fire")
+	check(weapon.is_reloading() and not weapon.is_jammed(), "a leftover tap early in the reload is ignored")
+	await wait_until(func() -> bool: return weapon._reload_elapsed >= 0.48, 1.0)
+	await _press(&"fire")
+	check(weapon.is_overcharged() and not weapon.is_reloading(), "attack in the sweet spot overcharges")
+
+	weapon._current_ammo = 5
+	weapon.request_reload()
+	await wait_until(func() -> bool: return weapon._reload_elapsed >= 0.75, 1.0)
+	await _press(&"fire")
+	check(weapon.is_jammed(), "a late attack click still jams")
+
+
+func test_holding_attack_never_jams() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	player.weapon._current_ammo = 1
+	var results: Array[StringName] = []
+	var on_reload := func(result: StringName) -> void: results.append(result)
+	EventBus.active_reload_triggered.connect(on_reload)
+	Input.action_press(&"fire")
+	await wait_seconds(1.5)
+	Input.action_release(&"fire")
+	EventBus.active_reload_triggered.disconnect(on_reload)
+	check_eq(results, [&"normal"] as Array[StringName], "holding fire through a reload is a normal reload")
+
+
+func test_shove_pushes_140_pixels_and_freezes_only_on_contact() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	player.perform_shove_parry(Vector2.RIGHT)
+	check_near(Engine.time_scale, 1.0, "shoving air has no hitstop")
+	await wait_seconds(player.shove_cooldown + 0.05)
+	var enemy := spawn(SWARMER, Vector2(50, 0)) as EnemyBase
+	enemy.apply_floor_scaling(10.0)
+	enemy.move_speed = 0.0
+	await wait_physics(2)
+	var start: float = enemy.global_position.x
+	player.perform_shove_parry(Vector2.RIGHT)
+	check(Engine.time_scale < 0.01, "contact freezes the game briefly")
+	await wait_seconds(0.55)
+	check_near(enemy.global_position.x - start, 140.0, "swarmer travels the GDD distance", 8.0)
+
+
+func test_impact_frames_are_rate_limited_and_optional() -> void:
+	JuiceManager._impact_last_usec = -JuiceManager.IMPACT_MIN_INTERVAL_USEC
+	JuiceManager.trigger_impact_frame(Vector2.ZERO, 2)
+	check(JuiceManager._impact_rect.visible, "first impact frame shows")
+	var started: int = JuiceManager._impact_start_usec
+	JuiceManager.trigger_impact_frame(Vector2.ZERO, 2)
+	check_eq(JuiceManager._impact_start_usec, started, "a second one right after is dropped")
+	GameSettings.screen_flashes_enabled = false
+	JuiceManager._impact_last_usec = -JuiceManager.IMPACT_MIN_INTERVAL_USEC
+	JuiceManager.trigger_impact_frame(Vector2.ZERO, 2)
+	check_eq(JuiceManager._impact_start_usec, started, "disabled by the accessibility option")
+	GameSettings.screen_flashes_enabled = true
