@@ -1,0 +1,140 @@
+class_name Bulwark
+extends EnemyBase
+## Slow frontal tank. Its plate deflects bullets, its cyan rear core takes 2.5x damage,
+## and it telegraphs a parryable ground slam up close (#11, GDD §6).
+
+enum State { ADVANCE, WINDUP, SLAM, RECOVER }
+
+const FRONT_ARMOR_HALF_ANGLE: float = deg_to_rad(65.0)
+const REAR_CORE_HALF_ANGLE: float = deg_to_rad(50.0)
+const WEAKPOINT_MULTIPLIER: float = 2.5
+const KNOCKBACK_RESISTANCE: float = 0.35
+const TURN_SPEED: float = 1.9
+const SLAM_TRIGGER_RANGE: float = 70.0
+const SLAM_RADIUS: float = 92.0
+const WINDUP_DURATION: float = 0.6
+# The shockwave can be parried while it expands and hurts only when it finishes.
+const SLAM_DURATION: float = 0.18
+const RECOVER_DURATION: float = 1.3
+const SLAM_COLOR: Color = Color(0.541176, 0.168627, 0.886275, 0.9)
+
+@export var slam_damage: float = 25.0
+
+var facing: Vector2 = Vector2.RIGHT
+
+var _state: State = State.ADVANCE
+var _state_timer: float = 0.0
+
+@onready var _visual: Node2D = $Visual
+@onready var _plate: Polygon2D = $Visual/ArmorPlate
+
+
+func _ready() -> void:
+	archetype = &"bulwark"
+	is_special = true
+	base_points = 150
+	base_hp = 220.0
+	move_speed = 110.0
+	super._ready()
+	var player := _get_player()
+	if player != null:
+		facing = global_position.direction_to(player.global_position)
+	_enter_state(State.ADVANCE)
+
+
+func get_hit_multiplier(hit_direction: Vector2) -> float:
+	if hit_direction.length_squared() <= 0.0001:
+		return 1.0
+	var alignment: float = facing.dot(hit_direction.normalized())
+	if alignment <= -cos(FRONT_ARMOR_HALF_ANGLE):
+		return 0.0
+	if alignment >= cos(REAR_CORE_HALF_ANGLE):
+		return WEAKPOINT_MULTIPLIER
+	return 1.0
+
+
+func apply_knockback(impulse: Vector2, stagger_damage: float = 0.0) -> void:
+	super.apply_knockback(impulse * KNOCKBACK_RESISTANCE, stagger_damage)
+
+
+func _physics_process(delta: float) -> void:
+	if is_dead:
+		return
+	if stun_timer > 0.0 or shoved_timer > 0.0:
+		if _state == State.WINDUP or _state == State.SLAM:
+			_enter_state(State.RECOVER)
+	else:
+		_turn_toward_player(delta)
+		_update_state(delta)
+	_visual.rotation = facing.angle()
+	queue_redraw()
+	super._physics_process(delta)
+
+
+func _turn_toward_player(delta: float) -> void:
+	var player := _get_player()
+	if player == null or _state != State.ADVANCE:
+		return
+	var target_angle: float = global_position.direction_to(player.global_position).angle()
+	facing = Vector2.from_angle(rotate_toward(facing.angle(), target_angle, TURN_SPEED * delta))
+
+
+func _update_state(delta: float) -> void:
+	_state_timer = maxf(_state_timer - delta, 0.0)
+	match _state:
+		State.ADVANCE:
+			var player := _get_player()
+			if player != null and not player.is_dead and spawn_grace_timer <= 0.0:
+				if global_position.distance_to(player.global_position) <= SLAM_TRIGGER_RANGE:
+					_enter_state(State.WINDUP)
+		State.WINDUP:
+			if _state_timer <= 0.0:
+				_enter_state(State.SLAM)
+		State.SLAM:
+			if _state_timer <= 0.0:
+				_land_slam()
+				_enter_state(State.RECOVER)
+		State.RECOVER:
+			if _state_timer <= 0.0:
+				_enter_state(State.ADVANCE)
+
+
+func _enter_state(new_state: State) -> void:
+	_state = new_state
+	parryable_window_active = new_state == State.SLAM
+	_plate.color = Color.WHITE if new_state == State.WINDUP else Color(0.78, 0.68, 0.95, 1.0)
+	match new_state:
+		State.ADVANCE:
+			_state_timer = 0.0
+		State.WINDUP:
+			_state_timer = WINDUP_DURATION
+			EventBus.enemy_telegraph_started.emit(self, archetype, WINDUP_DURATION)
+		State.SLAM:
+			_state_timer = SLAM_DURATION
+		State.RECOVER:
+			_state_timer = RECOVER_DURATION
+
+
+func _land_slam() -> void:
+	JuiceManager.trigger_screen_shake(6.0)
+	var player := _get_player()
+	if player == null or not can_deal_damage():
+		return
+	if global_position.distance_to(player.global_position) <= SLAM_RADIUS:
+		player.take_damage(slam_damage, global_position)
+
+
+func _compute_move_velocity(delta: float) -> Vector2:
+	var player := _get_player()
+	if player == null or _state != State.ADVANCE:
+		return Vector2.ZERO
+	return _steer_toward(player.global_position, delta) * move_speed
+
+
+func _draw() -> void:
+	if _state == State.WINDUP:
+		var t: float = 1.0 - _state_timer / WINDUP_DURATION
+		draw_arc(Vector2.ZERO, SLAM_RADIUS, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.15 + 0.35 * t), 2.0)
+	elif _state == State.SLAM:
+		var t: float = 1.0 - _state_timer / SLAM_DURATION
+		draw_arc(Vector2.ZERO, lerpf(24.0, SLAM_RADIUS, t), 0.0, TAU, 32, SLAM_COLOR, 7.0)

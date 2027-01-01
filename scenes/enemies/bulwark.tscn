@@ -1,0 +1,28 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/bulwark.gd" id="1_bulwark"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_bulwark"]
+radius = 22.0
+
+[node name="Bulwark" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 37
+script = ExtResource("1_bulwark")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_bulwark")
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Polygon2D" parent="Visual"]
+color = Color(0.541176, 0.168627, 0.886275, 1)
+polygon = PackedVector2Array(24, 10, 10, 24, -10, 24, -24, 10, -24, -10, -10, -24, 10, -24, 24, -10)
+
+[node name="ArmorPlate" type="Polygon2D" parent="Visual"]
+color = Color(0.78, 0.68, 0.95, 1)
+polygon = PackedVector2Array(30, 0, 27, 13, 13, 27, 9, 22, 21, 9, 21, -9, 9, -22, 13, -27, 27, -13)
+
+[node name="RearCore" type="Polygon2D" parent="Visual"]
+color = Color(0, 0.960784, 1, 1)
+polygon = PackedVector2Array(-14, 9, -26, 7, -28, 0, -26, -7, -14, -9, -10, 0)

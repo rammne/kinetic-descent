@@ -870,6 +870,8 @@ func _find_flash_target(target: Node) -> CanvasItem:
 	if target is Polygon2D or target is Sprite2D:
 		return target as CanvasItem
 	var body_poly: Node = target.get_node_or_null("BodyPolygon")
+	if body_poly == null:
+		body_poly = target.get_node_or_null("Visual/Body")
 	if body_poly is CanvasItem:
 		return body_poly as CanvasItem
 	for child: Node in target.get_children():
