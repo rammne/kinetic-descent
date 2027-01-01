@@ -60,6 +60,8 @@ const PARRY_OUTLINE_COLOR: Color = Color(0.0, 0.960784, 1.0, 1.0)
 
 @export_group("Input Forgiveness")
 @export var input_buffer_window: float = 0.1
+@export var aim_assist_degrees: float = 6.0
+@export var aim_assist_range: float = 620.0
 
 var current_hp: float = 100.0
 var overdrive_multiplier: float = 1.0
@@ -222,12 +224,27 @@ func _get_move_input() -> Vector2:
 
 func _update_aim_direction() -> void:
 	if _virtual_aim_active:
-		aim_direction = _virtual_aim_direction
+		aim_direction = _apply_aim_assist(_virtual_aim_direction)
 	elif is_inside_tree() and get_viewport() != null:
 		var to_mouse: Vector2 = get_global_mouse_position() - global_position
 		if to_mouse.length_squared() > 0.0001:
 			aim_direction = to_mouse.normalized()
 	rotation = aim_direction.angle()
+
+
+## Touch only: snaps to the enemy closest to the aim line when it is within a few degrees.
+func _apply_aim_assist(raw_direction: Vector2) -> Vector2:
+	if not GameSettings.aim_assist_enabled:
+		return raw_direction
+	var best_direction: Vector2 = raw_direction
+	var best_angle: float = deg_to_rad(aim_assist_degrees)
+	for enemy: EnemyBase in CombatUtils.get_enemies_in_radius(get_tree(), global_position, aim_assist_range):
+		var to_enemy: Vector2 = global_position.direction_to(enemy.global_position)
+		var angle: float = absf(raw_direction.angle_to(to_enemy))
+		if angle <= best_angle:
+			best_angle = angle
+			best_direction = to_enemy
+	return best_direction
 
 
 func set_virtual_move_input(vec: Vector2) -> void:
