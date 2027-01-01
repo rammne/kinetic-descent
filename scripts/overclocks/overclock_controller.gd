@@ -9,6 +9,7 @@ extends Node
 func _ready() -> void:
 	EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
 	EventBus.enemy_died.connect(_on_enemy_died)
+	EventBus.enemy_shot.connect(_on_enemy_shot)
 	EventBus.overclock_selected.connect(equip)
 	EventBus.run_started.connect(_on_run_started)
 	refresh_modifiers.call_deferred()
@@ -16,11 +17,22 @@ func _ready() -> void:
 
 func equip(overclock: Resource) -> void:
 	var mod := overclock as OverclockResource
-	if mod == null or mod in RunState.active_overclocks:
+	if mod == null:
 		return
-	RunState.active_overclocks.append(mod)
-	mod.on_equipped(_player)
+	var owned: OverclockResource = _find_owned(mod.id)
+	if owned != null:
+		owned.set_level(owned.level + 1)
+	else:
+		RunState.active_overclocks.append(mod)
+		mod.on_equipped(_player)
 	refresh_modifiers()
+
+
+func _find_owned(id: StringName) -> OverclockResource:
+	for mod: OverclockResource in _get_active():
+		if mod.id == id:
+			return mod
+	return null
 
 
 ## Multipliers stack multiplicatively and flat bonuses add, so draft order never matters.
@@ -51,6 +63,11 @@ func _on_active_reload_triggered(result: StringName) -> void:
 		return
 	for mod: OverclockResource in _get_active():
 		mod.on_active_reload(_player, _player.global_position)
+
+
+func _on_enemy_shot(enemy: Node, shot: Node) -> void:
+	for mod: OverclockResource in _get_active():
+		mod.on_hit(_player, enemy, shot)
 
 
 func _on_enemy_died(enemy: Node, _archetype: StringName, position: Vector2, _base_points: int) -> void:

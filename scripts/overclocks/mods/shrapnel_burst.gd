@@ -2,8 +2,6 @@ class_name ShrapnelBurst
 extends OverclockResource
 ## Killing a Special blasts 5 piercing shards onward in a 90 degree cone.
 
-const SHARD_COUNT: int = 5
-const CONE: float = deg_to_rad(90.0)
 const SHARD_SPEED: float = 900.0
 const SHARD_PIERCE: int = 3
 
@@ -13,6 +11,7 @@ func _init() -> void:
 	display_name = "Shrapnel Burst"
 	tier = OverclockTier.CLEAN
 	description = "Killing a Special blasts 5 piercing shards onward in a 90° cone."
+	upgrade_notes = ["8 shards in a 130° cone.", "14 shards in every direction."]
 	accent_color = Color(1.0, 1.0, 1.0)
 
 
@@ -30,8 +29,12 @@ func on_kill(player: Node, enemy: Node, position: Vector2, _overdrive_mult: floa
 func _burst(source: Player, position: Vector2, direction: Vector2) -> void:
 	# Loaded on use: a preload here would be circular (projectile -> player -> overclocks).
 	var scene := load("res://scenes/combat/projectile.tscn") as PackedScene
-	for i: int in SHARD_COUNT:
-		var offset: float = lerpf(-CONE * 0.5, CONE * 0.5, float(i) / float(SHARD_COUNT - 1))
+	var count: int = int(scaled(5, 8, 14))
+	var cone: float = deg_to_rad(scaled(90.0, 130.0, 360.0))
+	# A full circle must not stack its first and last shard.
+	var gaps: int = count if level == MAX_LEVEL else count - 1
+	for i: int in count:
+		var offset: float = -cone * 0.5 + cone * float(i) / float(gaps)
 		var shard := scene.instantiate() as Projectile
 		source.get_parent().add_child(shard)
 		shard.global_position = position

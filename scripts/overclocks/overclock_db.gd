@@ -14,11 +14,15 @@ static func create_all() -> Array[OverclockResource]:
 		VolatileShells.new(),
 		ShockMark.new(),
 		KineticOverclock.new(),
+		SplitterRounds.new(),
+		Wildfire.new(),
+		Thunderclap.new(),
+		Singularity.new(),
 	]
 
 
-## Shuffles the whole pool first and only then drops owned mods, so two Daily players
-## with the same picks always see the same cards.
+## Shuffles the whole pool first and only then drops maxed mods, so two Daily players with
+## the same picks always see the same cards. An owned mod is offered as its next level.
 static func draft(rng: RandomNumberGenerator, owned: Array[Resource], count: int = DRAFT_SIZE) -> Array[Resource]:
 	var pool: Array[OverclockResource] = create_all()
 	for i: int in range(pool.size() - 1, 0, -1):
@@ -27,12 +31,15 @@ static func draft(rng: RandomNumberGenerator, owned: Array[Resource], count: int
 		pool[i] = pool[j]
 		pool[j] = swapped
 
-	var owned_ids: Array[StringName] = []
+	var owned_levels: Dictionary = {}
 	for resource: Resource in owned:
-		owned_ids.append((resource as OverclockResource).id)
+		var mine := resource as OverclockResource
+		owned_levels[mine.id] = mine.level
 
 	var choices: Array[Resource] = []
 	for mod: OverclockResource in pool:
-		if choices.size() < count and mod.id not in owned_ids:
+		var next_level: int = int(owned_levels.get(mod.id, 0)) + 1
+		if choices.size() < count and next_level <= OverclockResource.MAX_LEVEL:
+			mod.set_level(next_level)
 			choices.append(mod)
 	return choices
