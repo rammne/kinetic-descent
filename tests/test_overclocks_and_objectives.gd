@@ -1,0 +1,235 @@
+extends TestSuite
+## Overclock hooks, all six mods, objectives and the descent loop (#15, #16, #17, #18).
+
+const SWARMER: String = "res://scenes/enemies/swarmer.tscn"
+const BULWARK: String = "res://scenes/enemies/bulwark.tscn"
+
+
+func _frozen_enemy(scene: String, at: Vector2, hp_scale: float = 10.0) -> EnemyBase:
+	var enemy := spawn(scene, at) as EnemyBase
+	enemy.set_physics_process(false)
+	enemy.apply_floor_scaling(hp_scale)
+	return enemy
+
+
+func _equip(mods: Array) -> void:
+	for mod: OverclockResource in mods:
+		EventBus.overclock_selected.emit(mod)
+
+
+func test_passive_modifiers_stack() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	var extra := OverclockResource.new()
+	extra.id = &"test_mod"
+	extra.fire_rate_multiplier = 1.5
+	extra.bonus_pierce = 2
+	extra.active_reload_sweet_spot_scale = 0.5
+	_equip([KineticOverclock.new(), extra])
+	check_near(player.weapon.get_effective_fire_rate(), 8.5 * 1.6 * 1.5, "fire rate multiplies")
+	check_eq(player.weapon.get_effective_pierce(), 3, "pierce adds")
+	var window: Vector2 = player.weapon.get_effective_sweet_spot()
+	check_near(window.y - window.x, 0.2 * 0.65 * 0.5, "sweet spot narrows")
+	check_near((window.x + window.y) * 0.5, 0.52, "sweet spot stays centered")
+
+
+func test_new_run_clears_overclocks() -> void:
+	var player := spawn_player()
+	await wait_physics(2)
+	_equip([KineticOverclock.new()])
+	RunState.start_new_run(5)
+	check_near(player.weapon.get_effective_fire_rate(), 8.5, "modifiers reset")
+
+
+func test_ricochet_shove() -> void:
+	spawn_player()
+	await wait_physics(2)
+	_equip([RicochetShove.new()])
+	EventBus.parry_landed.emit(Vector2.ZERO, Vector2.RIGHT, null)
+	var shards: Array[Node] = get_tree().get_nodes_in_group(Projectile.GROUP_NAME)
+	check_eq(shards.size(), 5, "five shards")
+	for shard: Projectile in shards:
+		check(absf(shard.direction.angle()) <= deg_to_rad(45.1), "shard inside the 90 degree cone")
+		check_eq(shard.pierce_remaining, 3, "shard pierces")
+
+
+func test_cryo_vent() -> void:
+	spawn_player()
+	var near := _frozen_enemy(SWARMER, Vector2(100, 0))
+	var neighbor := _frozen_enemy(SWARMER, Vector2(150, 0))
+	var far := _frozen_enemy(SWARMER, Vector2(300, 0))
+	await wait_physics(2)
+	_equip([CryoVent.new()])
+	EventBus.active_reload_triggered.emit(&"miss")
+	check_near(near.freeze_timer, 0.0, "a miss does nothing")
+	EventBus.active_reload_triggered.emit(&"hit")
+	check(near.freeze_timer > 2.0 and near.stun_timer > 2.0, "near enemy frozen")
+	check_near(far.freeze_timer, 0.0, "enemy outside 160px untouched")
+	near.take_damage(9999.0)
+	check_near(neighbor.current_hp, 250.0, "shatter deals 30 to neighbors")
+
+
+func test_chain_arc() -> void:
+	var player := spawn_player(Vector2(-400, 0))
+	var victim := _frozen_enemy(SWARMER, Vector2.ZERO)
+	var others: Array[EnemyBase] = []
+	for x: int in [40, 80, 120]:
+		others.append(_frozen_enemy(SWARMER, Vector2(x, 0)))
+	var second_victim := _frozen_enemy(SWARMER, Vector2(0, 60))
+	await wait_physics(2)
+	_equip([ChainArc.new()])
+	second_victim.take_damage(9999.0)
+	check_near(others[0].current_hp, 280.0, "no arc below 3.0x")
+	player.set_overdrive(3.5)
+	victim.take_damage(9999.0)
+	check_near(others[0].current_hp, 280.0 - 10.8, "nearest takes 60% weapon damage")
+	check_near(others[1].current_hp, 280.0 - 10.8, "second nearest too")
+	check_near(others[2].current_hp, 280.0, "third is spared")
+
+
+func test_volatile_shells_chain() -> void:
+	spawn_player(Vector2(-400, 0))
+	var pack: Array[EnemyBase] = []
+	for i: int in 4:
+		var enemy := _frozen_enemy(SWARMER, Vector2(i * 70, 0), 1.0)
+		enemy.shoved_timer = 0.6
+		pack.append(enemy)
+	var unshoved := _frozen_enemy(SWARMER, Vector2(0, 80))
+	await wait_physics(2)
+	_equip([VolatileShells.new()])
+	pack[0].take_damage(9999.0)
+	await wait_seconds(0.5)
+	var alive: int = 0
+	for enemy: Variant in pack:
+		if is_instance_valid(enemy):
+			alive += 1
+	check_eq(alive, 0, "one kill detonates the whole shoved pack")
+	check(unshoved.current_hp < 280.0 and not unshoved.is_dead, "bystander only takes blast damage")
+
+
+func test_blink_strike() -> void:
+	var player := spawn_player()
+	var bulwark := _frozen_enemy(BULWARK, Vector2(70, 0), 1.0) as Bulwark
+	bulwark.facing = Vector2.LEFT
+	await wait_physics(2)
+	_equip([BlinkStrike.new()])
+	player.perform_dash(Vector2.RIGHT)
+	await wait_seconds(0.25)
+	check(bulwark.blink_mark_timer > 0.0, "dashing through marks the enemy")
+	var shot := spawn("res://scenes/combat/projectile.tscn", Vector2(-60, 0)) as Projectile
+	shot.initialize(Vector2.RIGHT, Projectile.OwnerFaction.PLAYER, 950.0, 18.0)
+	await wait_seconds(0.3)
+	check_near(bulwark.current_hp, 175.0, "marked shot crits through frontal armor")
+	check_near(bulwark.blink_mark_timer, 0.0, "mark is spent")
+
+
+func test_all_overclocks_together() -> void:
+	var player := spawn_player()
+	for i: int in 30:
+		var enemy := _frozen_enemy(SWARMER, Vector2.from_angle(i * 0.7) * (40.0 + i * 4.0), 1.0)
+		enemy.shoved_timer = 0.6
+	await wait_physics(2)
+	_equip(OverclockDB.create_all())
+	player.set_overdrive(5.0)
+	EventBus.active_reload_triggered.emit(&"hit")
+	EventBus.parry_landed.emit(Vector2.ZERO, Vector2.RIGHT, null)
+	(get_tree().get_nodes_in_group(EnemyBase.GROUP_NAME)[0] as EnemyBase).take_damage(9999.0)
+	await wait_seconds(0.6)
+	check_eq(RunState.active_overclocks.size(), 6, "all six equipped")
+	check_eq(get_tree().get_node_count_in_group(EnemyBase.GROUP_NAME), 0, "combined chain clears the pack")
+
+
+func test_charge_beacon_pauses_outside() -> void:
+	var player := spawn_player()
+	var beacon := spawn("res://scenes/objectives/charge_beacon.tscn") as ChargeBeacon
+	await wait_seconds(4.0)
+	check_near(beacon.progress, 0.5, "half charged after 4s", 0.02)
+	player.global_position = Vector2(400, 0)
+	await wait_seconds(1.0)
+	check_near(beacon.progress, 0.5, "leaving pauses the charge", 0.02)
+	player.global_position = Vector2.ZERO
+	await wait_seconds(4.1)
+	check(beacon.is_complete, "completes after 8s inside")
+
+
+func test_shatter_nodes() -> void:
+	spawn_player(Vector2(-500, -500))
+	var data: ArenaData = ArenaGenerator.generate_layout(3, 1)
+	var nodes := (load("res://scenes/objectives/shatter_nodes.tscn") as PackedScene).instantiate() as ShatterNodes
+	nodes.configure(data)
+	nodes.position = data.objective_points[0]
+	add_child(nodes)
+	await wait_physics(2)
+	var crystals: Array[Node] = get_tree().get_nodes_in_group(ResonanceCrystal.GROUP_NAME)
+	check_eq(crystals.size(), 3, "three crystals")
+	check((crystals[1] as Node2D).global_position.is_equal_approx(data.objective_points[1]), "crystals sit on objective points")
+	var swarmer := _frozen_enemy(SWARMER, data.objective_points[0] + Vector2(60, 0))
+	for crystal: ResonanceCrystal in crystals:
+		check(not nodes.is_complete, "needs every crystal")
+		crystal.take_damage(200.0)
+	check(nodes.is_complete, "complete after three")
+	check(swarmer.stun_timer > 1.0, "shockwave stuns Swarmers")
+
+
+func test_crystal_can_be_shot() -> void:
+	var crystal := spawn("res://scenes/objectives/resonance_crystal.tscn", Vector2(200, 0)) as ResonanceCrystal
+	var shot := spawn("res://scenes/combat/projectile.tscn") as Projectile
+	shot.initialize(Vector2.RIGHT)
+	await wait_seconds(0.4)
+	check_near(crystal.current_hp, 72.0, "bullet damages the crystal")
+
+
+func test_floor_scaling() -> void:
+	check_near(RunState.get_enemy_hp_multiplier(5), 1.64, "enemy HP +16% per floor")
+	check_near(RunState.get_threat_budget(5), 188.0, "threat budget +22% per floor")
+	check_eq([RunState.get_special_spawn_cap(1), RunState.get_special_spawn_cap(4), RunState.get_special_spawn_cap(20)], [2, 4, 8], "special cap")
+	var director := AIDirector.new()
+	add_child(director)
+	director.configure_for_floor(ArenaGenerator.generate_layout(1, 5), 5, RunState.make_stream_rng(1, 5))
+	var enemy := director.request_spawn(&"swarmer", Vector2.ZERO) as EnemyBase
+	check_near(enemy.max_hp, 28.0 * 1.64, "spawned enemy uses floor HP")
+
+
+func test_crescendo_follows_objective() -> void:
+	spawn_player(Vector2(896, 576))
+	var director := AIDirector.new()
+	add_child(director)
+	director.configure_for_floor(ArenaGenerator.generate_layout(1, 1), 1, RunState.make_stream_rng(1, 1))
+	EventBus.objective_activated.emit(&"charge_beacon", Vector2.ZERO)
+	check_eq(director.current_state, AIDirector.PacingState.CRESCENDO, "objective starts the surge")
+	director.stress_score = 1.0
+	await wait_seconds(2.5)
+	check_eq(director.current_state, AIDirector.PacingState.CRESCENDO, "stress does not end a crescendo")
+	check(get_tree().get_node_count_in_group(EnemyBase.GROUP_NAME) >= 12, "two waves arrive quickly")
+	EventBus.objective_completed.emit(&"charge_beacon")
+	check_eq(director.current_state, AIDirector.PacingState.RELAX, "clearing it gives a breather")
+
+
+func test_full_floor_loop_in_main_scene() -> void:
+	var main: Node = spawn("res://scenes/main.tscn")
+	var player := main.get_node("Player") as Player
+	var manager := main.get_node("ObjectiveManager") as ObjectiveManager
+	var draft := main.get_node("OverclockDraft") as OverclockDraft
+	await wait_seconds(0.3)
+	(main.get_node("AIDirector") as AIDirector).stop()
+	player.set_overdrive(3.0)
+	manager._kills = 25
+	await wait_seconds(0.1)
+	check(is_instance_valid(manager._objective), "25 kills activate the objective")
+	manager._objective._complete()
+	var opened: bool = false
+	for _i: int in 30:
+		await get_tree().process_frame
+		opened = opened or draft.visible
+	check(opened and get_tree().paused, "draft opens and pauses the game")
+	check_eq(draft._cards.get_child_count(), 3, "three cards")
+	draft._lock_timer = 0.0
+	draft.choose(1)
+	check(not get_tree().paused, "picking a card resumes play")
+	check_eq(RunState.active_overclocks.size(), 1, "picked Overclock is equipped")
+	player.global_position = Vector2(896, 576)
+	check(await wait_until(func() -> bool: return RunState.floor_index == 2, 3.0), "portal descends to floor 2")
+	check(player.overdrive_multiplier > 2.5, "Overdrive carries over")
+	await wait_seconds(0.3)
+	check_eq(get_tree().get_node_count_in_group(MicroObjective.FLOOR_OBJECT_GROUP), 0, "old portal is gone")
+	check(manager._waiting, "next floor's objective is armed")
