@@ -31,6 +31,9 @@ const SFX_MANIFEST: Dictionary = {
 	&"cryo_nova": ["cryo_nova_01.wav"],
 	&"chain_arc": ["chain_arc_01.wav", "chain_arc_02.wav"],
 	&"portal_open": ["portal_open_01.wav"],
+	&"ice_shatter": ["ice_shatter_01.wav", "ice_shatter_02.wav"],
+	&"shrapnel": ["shrapnel_01.wav", "shrapnel_02.wav"],
+	&"fusion": ["fusion_01.wav"],
 	&"split_shot": ["split_shot_01.wav", "split_shot_02.wav"],
 	&"fire_jump": ["fire_jump_01.wav", "fire_jump_02.wav"],
 	&"thunderclap": ["thunderclap_01.wav", "thunderclap_02.wav"],
@@ -71,6 +74,9 @@ const MAX_ARCS: int = 24
 const ARC_LIFE: float = 0.16
 const ARC_SEGMENT_LENGTH: float = 22.0
 const COLOR_ARC: Color = Color(0.45, 0.85, 1.0)
+const COLOR_ICE: Color = Color(0.62, 0.93, 1.0)
+const COLOR_SHRAPNEL: Color = Color(1.0, 0.92, 0.8)
+const COLOR_FUSION: Color = Color(1.0, 0.86, 0.3)
 ## Yellow, because orange would vanish against the orange Swarmers.
 const COLOR_FIRE: Color = Color(1.0, 0.8, 0.16)
 
@@ -425,6 +431,35 @@ func trigger_cryo_nova(pos: Vector2, radius: float) -> void:
 	play_sfx(&"cryo_nova", _vfx_rng.randf_range(0.97, 1.04), -2.0)
 
 
+func trigger_ice_shatter(pos: Vector2, radius: float) -> void:
+	_spawn_burst(pos, Vector2.ZERO, 30.0, COLOR_ICE)
+	_spawn_ring(pos, 14.0, radius, 0.2, COLOR_ICE, 7.0)
+	_spawn_triangle_shards(pos, 7, 240.0, 460.0, 0.28, COLOR_ICE, 10.0)
+	trigger_screen_shake(3.0)
+	_play_chain_sfx(&"ice_shatter", -5.0)
+
+
+func trigger_shrapnel(pos: Vector2, direction: Vector2, reach: float, half_cone: float) -> void:
+	# Shards slow down as they fly; this launch speed stops them right at the edge of the reach.
+	var speed: float = reach * 7.5
+	_spawn_spark_burst(pos, direction, 6, speed * 0.6, speed, 0.18, COLOR_SHRAPNEL, half_cone, 15.0)
+	_play_chain_sfx(&"shrapnel", -7.0)
+
+
+func trigger_shrapnel_hit(from: Vector2, to: Vector2) -> void:
+	_spawn_arc(from, to, 0.0, COLOR_SHRAPNEL, 0.8)
+	_spawn_burst(to, from.direction_to(to), 15.0, COLOR_WHITE)
+
+
+func _on_overclock_fused(_fusion: Dictionary, pos: Vector2) -> void:
+	trigger_slow_motion(0.35, 300.0)
+	trigger_impact_frame(pos, 2, COLOR_FUSION)
+	_spawn_ring(pos, 20.0, 420.0, 0.45, COLOR_FUSION, 11.0)
+	_spawn_triangle_shards(pos, 16, 300.0, 680.0, 0.45, COLOR_FUSION, 11.0)
+	trigger_screen_shake(8.0)
+	play_sfx(&"fusion")
+
+
 func trigger_chain_arc(from: Vector2, to: Vector2) -> void:
 	_spawn_arc(from, to, 11.0, COLOR_ARC, 1.0)
 	_play_chain_sfx(&"chain_arc", -6.0)
@@ -724,6 +759,8 @@ func _connect_events() -> void:
 		EventBus.run_started.connect(_on_run_started)
 	if not EventBus.floor_descended.is_connected(_on_floor_descended):
 		EventBus.floor_descended.connect(_on_floor_descended)
+	if not EventBus.overclock_fused.is_connected(_on_overclock_fused):
+		EventBus.overclock_fused.connect(_on_overclock_fused)
 	if not EventBus.enemy_telegraph_started.is_connected(_on_enemy_telegraph_started):
 		EventBus.enemy_telegraph_started.connect(_on_enemy_telegraph_started)
 	if not EventBus.overdrive_changed.is_connected(_on_overdrive_changed):
@@ -749,6 +786,8 @@ func _disconnect_events() -> void:
 		EventBus.run_started.disconnect(_on_run_started)
 	if EventBus.floor_descended.is_connected(_on_floor_descended):
 		EventBus.floor_descended.disconnect(_on_floor_descended)
+	if EventBus.overclock_fused.is_connected(_on_overclock_fused):
+		EventBus.overclock_fused.disconnect(_on_overclock_fused)
 	if EventBus.enemy_telegraph_started.is_connected(_on_enemy_telegraph_started):
 		EventBus.enemy_telegraph_started.disconnect(_on_enemy_telegraph_started)
 	if EventBus.overdrive_changed.is_connected(_on_overdrive_changed):
@@ -814,6 +853,9 @@ func _on_enemy_died(enemy: Node, archetype: StringName, pos: Vector2, _base_poin
 			is_special = true
 
 	var color: Color = _archetype_color(archetype)
+	# A frozen body breaks into ice.
+	if enemy is EnemyBase and (enemy as EnemyBase).freeze_timer > 0.0:
+		color = COLOR_ICE
 	var od_ratio: float = clampf((RunState.overdrive_multiplier - 1.0) / 4.0, 0.0, 1.0)
 	if is_special:
 		trigger_hitstop(40.0)
