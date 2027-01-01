@@ -41,16 +41,33 @@ func test_new_run_clears_overclocks() -> void:
 	check_near(player.weapon.get_effective_fire_rate(), 8.5, "modifiers reset")
 
 
-func test_ricochet_shove() -> void:
+func test_shrapnel_burst() -> void:
 	spawn_player()
+	var swarmer := _frozen_enemy(SWARMER, Vector2(200, 0))
+	var special := _frozen_enemy(BULWARK, Vector2(300, 0))
 	await wait_physics(2)
-	_equip([RicochetShove.new()])
-	EventBus.parry_landed.emit(Vector2.ZERO, Vector2.RIGHT, null)
+	_equip([ShrapnelBurst.new()])
+	swarmer.take_damage(9999.0, Vector2.RIGHT)
+	await wait_physics(1)
+	check_eq(get_tree().get_node_count_in_group(Projectile.GROUP_NAME), 0, "a Swarmer does not burst")
+	special.take_damage(9999.0, Vector2.RIGHT)
+	await wait_physics(1)
 	var shards: Array[Node] = get_tree().get_nodes_in_group(Projectile.GROUP_NAME)
 	check_eq(shards.size(), 5, "five shards")
 	for shard: Projectile in shards:
 		check(absf(shard.direction.angle()) <= deg_to_rad(45.1), "shard inside the 90 degree cone")
 		check_eq(shard.pierce_remaining, 3, "shard pierces")
+
+
+func test_overcharged_shots_prime_volatile_shells() -> void:
+	spawn_player(Vector2(-400, 0))
+	var enemy := _frozen_enemy(SWARMER, Vector2.ZERO)
+	await wait_physics(2)
+	for overcharged: bool in [false, true]:
+		var shot := spawn("res://scenes/combat/projectile.tscn", Vector2(-80, 0)) as Projectile
+		shot.initialize(Vector2.RIGHT, Projectile.OwnerFaction.PLAYER, 950.0, 18.0, 0, overcharged)
+		await wait_seconds(0.2)
+		check_eq(enemy.overcharged_hit_timer > 0.0, overcharged, "only an overcharged hit primes (%s)" % overcharged)
 
 
 func test_cryo_vent() -> void:
@@ -92,9 +109,9 @@ func test_volatile_shells_chain() -> void:
 	var pack: Array[EnemyBase] = []
 	for i: int in 4:
 		var enemy := _frozen_enemy(SWARMER, Vector2(i * 70, 0), 1.0)
-		enemy.shoved_timer = 0.6
+		enemy.overcharged_hit_timer = 1.5
 		pack.append(enemy)
-	var unshoved := _frozen_enemy(SWARMER, Vector2(0, 80))
+	var unprimed := _frozen_enemy(SWARMER, Vector2(0, 80))
 	await wait_physics(2)
 	_equip([VolatileShells.new()])
 	pack[0].take_damage(9999.0)
@@ -103,8 +120,8 @@ func test_volatile_shells_chain() -> void:
 	for enemy: Variant in pack:
 		if is_instance_valid(enemy):
 			alive += 1
-	check_eq(alive, 0, "one kill detonates the whole shoved pack")
-	check(unshoved.current_hp < 280.0 and not unshoved.is_dead, "bystander only takes blast damage")
+	check_eq(alive, 0, "one kill detonates the whole primed pack")
+	check(unprimed.current_hp < 280.0 and not unprimed.is_dead, "bystander only takes blast damage")
 
 
 func test_blink_strike() -> void:
@@ -127,12 +144,11 @@ func test_all_overclocks_together() -> void:
 	var player := spawn_player()
 	for i: int in 30:
 		var enemy := _frozen_enemy(SWARMER, Vector2.from_angle(i * 0.7) * (40.0 + i * 4.0), 1.0)
-		enemy.shoved_timer = 0.6
+		enemy.overcharged_hit_timer = 1.5
 	await wait_physics(2)
 	_equip(OverclockDB.create_all())
 	player.set_overdrive(5.0)
 	EventBus.active_reload_triggered.emit(&"hit")
-	EventBus.parry_landed.emit(Vector2.ZERO, Vector2.RIGHT, null)
 	(get_tree().get_nodes_in_group(EnemyBase.GROUP_NAME)[0] as EnemyBase).take_damage(9999.0)
 	await wait_seconds(0.6)
 	check_eq(RunState.active_overclocks.size(), 6, "all six equipped")
