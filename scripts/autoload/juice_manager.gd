@@ -26,6 +26,10 @@ const SFX_MANIFEST: Dictionary = {
 	&"bullet_hit": ["bullet_hit_01.wav", "bullet_hit_02.wav", "bullet_hit_03.wav"],
 	&"explosion": ["explosion_01.wav", "explosion_02.wav", "explosion_03.wav"],
 	&"cover_shatter": ["cover_shatter_01.wav", "cover_shatter_02.wav"],
+	&"telegraph_pouncer": ["telegraph_pouncer_01.wav"],
+	&"telegraph_spitter": ["telegraph_spitter_01.wav"],
+	&"telegraph_bulwark": ["telegraph_bulwark_01.wav"],
+	&"armor_deflect": ["armor_deflect_01.wav", "armor_deflect_02.wav"],
 }
 const BULLET_HIT_SFX_COOLDOWN_USEC: int = 28000
 const KILL_COMBO_WINDOW_USEC: int = 1200000
@@ -35,6 +39,14 @@ const MAX_DECALS: int = 40
 const MAX_RINGS: int = 16
 const MAX_SHARDS: int = 140
 const MAX_FLASH_MATERIALS: int = 16
+
+const TELEGRAPH_START_RADIUS: float = 54.0
+const TELEGRAPH_END_RADIUS: float = 18.0
+
+const GLOW_INTENSITY_RANGE: Vector2 = Vector2(0.4, 0.95)
+const GLOW_BLOOM_RANGE: Vector2 = Vector2(0.15, 0.34)
+const GLOW_BLEND_RATE: float = 4.0
+const EDGE_PULSE_RATE: float = 7.0
 
 const SHAKE_DECAY_RATE: float = 16.0
 const SHAKE_MAX_OFFSET: float = 28.0
@@ -86,6 +98,13 @@ var _vignette_elapsed: float = 0.0
 var _vignette_duration: float = 0.0
 var _vignette_active: bool = false
 
+# --- Overdrive Escalation ---
+var _environment: Environment = null
+var _overdrive_tier: int = 1
+var _glow_level: float = 0.0
+var _edge_rect: TextureRect = null
+var _edge_phase: float = 0.0
+
 # --- Hit Flash Pool ---
 var _flash_material_pool: Array[ShaderMaterial] = []
 var _active_flashes: Dictionary = {}
@@ -97,6 +116,7 @@ var _decals: Array[Dictionary] = []
 var _decal_write_idx: int = 0
 var _rings: Array[Dictionary] = []
 var _shards: Array[Dictionary] = []
+var _telegraphs: Array[Dictionary] = []
 var _vfx_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 # --- SFX Asset Bank & Bus Mastering ---
@@ -143,6 +163,7 @@ func _process(delta: float) -> void:
 	_update_screen_flash(real_delta)
 	_update_vignette(real_delta)
 	_update_audio_muffle(real_delta)
+	_update_overdrive_escalation(real_delta)
 	_update_hit_flashes(now_usec)
 	_update_camera_fx(real_delta)
 	_update_vfx(delta)
@@ -158,6 +179,17 @@ func register_camera(camera: Camera2D) -> void:
 		_active_camera = camera if is_instance_valid(camera) else null
 		if _active_camera != null:
 			_camera_base_zoom = _active_camera.zoom
+
+
+## Gives JuiceManager the scene's glow settings so bloom can follow the Overdrive tier.
+func register_environment(environment: Environment) -> void:
+	_environment = environment
+	_apply_glow()
+
+
+func trigger_armor_deflect(hit_position: Vector2, hit_direction: Vector2) -> void:
+	_spawn_spark_burst(hit_position, -hit_direction, 7, 220.0, 420.0, 0.16, COLOR_AMBER, 1.0, 9.0)
+	play_sfx(&"armor_deflect", _vfx_rng.randf_range(0.94, 1.08), -6.0)
 
 
 func trigger_hitstop(duration_ms: float) -> void:
@@ -342,20 +374,31 @@ func _setup_overlay() -> void:
 	_vignette_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vignette_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_vignette_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	_vignette_rect.texture = _build_vignette_texture()
+	_vignette_rect.texture = _build_edge_texture(Color(0.92, 0.05, 0.15))
 	_vignette_rect.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_vignette_rect.visible = false
 	_overlay_layer.add_child(_vignette_rect)
 
+	_edge_rect = TextureRect.new()
+	_edge_rect.name = &"OverdriveEdgeRect"
+	_edge_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_edge_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_edge_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_edge_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_edge_rect.texture = _build_edge_texture(COLOR_CYAN)
+	_edge_rect.visible = false
+	_overlay_layer.add_child(_edge_rect)
 
-func _build_vignette_texture() -> GradientTexture2D:
+
+## Radial gradient that is clear in the middle and tinted at the screen edges.
+func _build_edge_texture(tint: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.48, 0.78, 1.0])
 	grad.colors = PackedColorArray([
-		Color(0.95, 0.08, 0.18, 0.0),
-		Color(0.95, 0.08, 0.18, 0.0),
-		Color(0.92, 0.06, 0.16, 0.42),
-		Color(0.88, 0.02, 0.10, 0.92),
+		Color(tint, 0.0),
+		Color(tint, 0.0),
+		Color(tint, 0.42),
+		Color(tint, 0.92),
 	])
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
@@ -522,6 +565,10 @@ func _connect_events() -> void:
 		EventBus.run_started.connect(_on_run_started)
 	if not EventBus.floor_descended.is_connected(_on_floor_descended):
 		EventBus.floor_descended.connect(_on_floor_descended)
+	if not EventBus.enemy_telegraph_started.is_connected(_on_enemy_telegraph_started):
+		EventBus.enemy_telegraph_started.connect(_on_enemy_telegraph_started)
+	if not EventBus.overdrive_changed.is_connected(_on_overdrive_changed):
+		EventBus.overdrive_changed.connect(_on_overdrive_changed)
 
 
 func _disconnect_events() -> void:
@@ -545,6 +592,10 @@ func _disconnect_events() -> void:
 		EventBus.run_started.disconnect(_on_run_started)
 	if EventBus.floor_descended.is_connected(_on_floor_descended):
 		EventBus.floor_descended.disconnect(_on_floor_descended)
+	if EventBus.enemy_telegraph_started.is_connected(_on_enemy_telegraph_started):
+		EventBus.enemy_telegraph_started.disconnect(_on_enemy_telegraph_started)
+	if EventBus.overdrive_changed.is_connected(_on_overdrive_changed):
+		EventBus.overdrive_changed.disconnect(_on_overdrive_changed)
 
 
 # ==============================================================================
@@ -561,6 +612,24 @@ func _on_parry_landed(pos: Vector2, direction: Vector2, _parried_target: Node) -
 	_spawn_spark_burst(pos, direction, 14, 240.0, 520.0, 0.26, COLOR_WHITE, 1.3, 12.0)
 	_spawn_spark_burst(pos, direction, 8, 180.0, 420.0, 0.22, COLOR_CYAN, 1.8, 9.0)
 	play_sfx(&"parry_clang", _vfx_rng.randf_range(0.98, 1.03), 0.5)
+
+
+## A white-to-colored ring closes on the Special and lands exactly when it attacks.
+func _on_enemy_telegraph_started(enemy: Node, archetype: StringName, duration: float) -> void:
+	var source := enemy as EnemyBase
+	if source == null or duration <= 0.0:
+		return
+	_telegraphs.append({
+		"enemy": source,
+		"age": 0.0,
+		"life": duration,
+		"color": _archetype_color(archetype),
+	})
+	play_sfx(StringName("telegraph_%s" % archetype), _vfx_rng.randf_range(0.97, 1.03), -4.0)
+
+
+func _on_overdrive_changed(_multiplier: float, tier: int) -> void:
+	_overdrive_tier = tier
 
 
 func _on_active_reload_triggered(result: StringName) -> void:
@@ -608,8 +677,8 @@ func _on_enemy_died(enemy: Node, archetype: StringName, pos: Vector2, _base_poin
 		else:
 			_kill_combo = 0
 		_last_kill_usec = now_usec
-		var od_offset: int = int(floor(maxf(RunState.overdrive_multiplier - 2.0, 0.0) * 0.5))
-		var scale_idx: int = mini(_kill_combo + od_offset, KILL_COMBO_SEMITONES.size() - 1)
+		# Each Overdrive tier starts the combo one step higher up the scale.
+		var scale_idx: int = mini(_kill_combo + _overdrive_tier - 1, KILL_COMBO_SEMITONES.size() - 1)
 		var pitch: float = pow(2.0, float(KILL_COMBO_SEMITONES[scale_idx]) / 12.0)
 		play_sfx(&"kill_chime", pitch, lerpf(-3.5, -1.5, od_ratio))
 
@@ -720,6 +789,40 @@ func _update_vignette(real_delta: float) -> void:
 	_vignette_rect.modulate = Color(1.0, 1.0, 1.0, 0.82 * (1.0 - t))
 
 
+func _update_overdrive_escalation(real_delta: float) -> void:
+	var target: float = float(_overdrive_tier - 1) / 4.0
+	if not is_equal_approx(_glow_level, target):
+		_glow_level = move_toward(_glow_level, target, GLOW_BLEND_RATE * 0.25 * real_delta)
+		_apply_glow()
+
+	if _edge_rect == null:
+		return
+	_edge_rect.visible = _overdrive_tier >= 5
+	if _edge_rect.visible:
+		_edge_phase += real_delta * EDGE_PULSE_RATE
+		_edge_rect.modulate.a = 0.20 + 0.08 * sin(_edge_phase)
+
+
+func _apply_glow() -> void:
+	if _environment == null:
+		return
+	_environment.glow_intensity = lerpf(GLOW_INTENSITY_RANGE.x, GLOW_INTENSITY_RANGE.y, _glow_level)
+	_environment.glow_bloom = lerpf(GLOW_BLOOM_RANGE.x, GLOW_BLOOM_RANGE.y, _glow_level)
+
+
+func _update_telegraphs(delta: float) -> void:
+	for i: int in range(_telegraphs.size() - 1, -1, -1):
+		var telegraph: Dictionary = _telegraphs[i]
+		telegraph["age"] = float(telegraph["age"]) + delta
+		var enemy: Variant = telegraph["enemy"]
+		var cancelled: bool = not is_instance_valid(enemy)
+		if not cancelled:
+			var source: EnemyBase = enemy
+			cancelled = source.is_dead or source.stun_timer > 0.0 or source.shoved_timer > 0.0
+		if cancelled or float(telegraph["age"]) >= float(telegraph["life"]):
+			_telegraphs.remove_at(i)
+
+
 func _update_hit_flashes(now_usec: int) -> void:
 	if _active_flashes.is_empty():
 		return
@@ -802,8 +905,9 @@ func _update_camera_fx(real_delta: float) -> void:
 
 
 func _update_vfx(delta: float) -> void:
-	if _rings.is_empty() and _shards.is_empty():
+	if _rings.is_empty() and _shards.is_empty() and _telegraphs.is_empty():
 		return
+	_update_telegraphs(delta)
 
 	var i: int = _rings.size() - 1
 	while i >= 0:
@@ -930,6 +1034,7 @@ func _clear_world_fx() -> void:
 	_decal_write_idx = 0
 	_rings.clear()
 	_shards.clear()
+	_telegraphs.clear()
 	if is_inside_tree():
 		if _decal_drawer != null:
 			_decal_drawer.queue_redraw()
@@ -1065,6 +1170,15 @@ func _on_draw_vfx() -> void:
 		col.a *= (1.0 - t)
 		var width: float = maxf(float(ring["width"]) * (1.0 - t * 0.65), 1.0)
 		_vfx_drawer.draw_arc(ring["pos"] as Vector2, radius, 0.0, TAU, 28, col, width)
+
+	for telegraph: Dictionary in _telegraphs:
+		if not is_instance_valid(telegraph["enemy"]):
+			continue
+		var at: Vector2 = (telegraph["enemy"] as Node2D).global_position
+		var t: float = clampf(float(telegraph["age"]) / float(telegraph["life"]), 0.0, 1.0)
+		var tint: Color = COLOR_WHITE.lerp(telegraph["color"] as Color, 1.0 - t)
+		tint.a = 0.35 + 0.65 * t
+		_vfx_drawer.draw_arc(at, lerpf(TELEGRAPH_START_RADIUS, TELEGRAPH_END_RADIUS, t), 0.0, TAU, 28, tint, 2.0 + 2.0 * t)
 
 	for s: Dictionary in _shards:
 		var t: float = clampf(float(s["age"]) / maxf(float(s["life"]), 0.001), 0.0, 1.0)

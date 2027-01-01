@@ -13,6 +13,7 @@ func _ready() -> void:
 	_camera.position_smoothing_enabled = true
 	_camera.position_smoothing_speed = CAMERA_SMOOTHING_SPEED
 	JuiceManager.register_camera(_camera)
+	JuiceManager.register_environment(($WorldEnvironment as WorldEnvironment).environment)
 
 	if not EventBus.arena_generated.is_connected(_on_arena_generated):
 		EventBus.arena_generated.connect(_on_arena_generated)

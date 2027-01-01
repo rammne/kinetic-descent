@@ -246,8 +246,8 @@ func _handle_enemy_projectile_hit(target: Node) -> void:
 
 
 func _deflect_off_armor(hit_pos: Vector2) -> void:
-	JuiceManager.trigger_bullet_hit(hit_pos, direction, null)
-	_destroy(true, true)
+	JuiceManager.trigger_armor_deflect(hit_pos, direction)
+	_destroy(false, true)
 
 
 func _consume_pierce_or_destroy() -> void:
