@@ -30,6 +30,8 @@ static func paint(canvas: CanvasItem, size: Vector2, floor_index: int, arena_see
 	var deck: Color = palette[0]
 	var seam: Color = palette[1]
 	var paint_color: Color = palette[2]
+	if show_pad:
+		_paint_shaft(canvas, size, deck)
 	canvas.draw_rect(Rect2(Vector2.ZERO, size), deck)
 
 	_paint_plates(canvas, size, deck, seam, rng)
@@ -38,6 +40,17 @@ static func paint(canvas: CanvasItem, size: Vector2, floor_index: int, arena_see
 		_paint_pad(canvas, size * 0.5, paint_color)
 	_paint_scratches(canvas, size, paint_color, seam, rng)
 	_paint_stripes(canvas, size, palette[3], seam)
+
+
+## The descent shaft around the arena, in steps that get darker outward. Touch play sees it
+## because its camera follows the ship past the walls.
+static func _paint_shaft(canvas: CanvasItem, size: Vector2, deck: Color) -> void:
+	var arena := Rect2(Vector2.ZERO, size)
+	canvas.draw_rect(arena.grow(1600.0), deck.darkened(0.72))
+	for step: int in [3, 2, 1]:
+		var ledge: Rect2 = arena.grow(float(step) * float(step) * 52.0)
+		canvas.draw_rect(ledge, deck.darkened(0.2 + 0.14 * float(step)))
+		canvas.draw_rect(ledge, deck.lightened(0.1 - 0.025 * float(step)), false, 5.0)
 
 
 static func _paint_plates(canvas: CanvasItem, size: Vector2, deck: Color, seam: Color, rng: RandomNumberGenerator) -> void:
