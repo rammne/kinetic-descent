@@ -31,9 +31,6 @@ func _ready() -> void:
 
 
 func _start_run(daily: bool) -> void:
-	# Browsers only allow fullscreen after a tap. iPhones ignore the request.
-	if OS.has_feature("web") and GameSettings.is_handheld():
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	RunState.start_new_run(-1, daily)
 	get_tree().change_scene_to_file(GAME_SCENE)
 
