@@ -11,10 +11,10 @@
 ## 1. Executive Summary & Design Pillars
 
 ### High Concept
-Drop into compact, procedurally generated subterranean arenas where a condition-driven **AI Director** relentlessly adapts to how you play. Chain **dodges** and **Active Reloads** to crank your **Overdrive Multiplier**, complete zero-downtime in-arena objectives to draft transformative **Weapon Overclocks**, and descend endlessly for top rank on **Endless** and **Daily Seeded** leaderboards.
+Drop into compact, procedurally generated subterranean arenas where a condition-driven **AI Director** relentlessly adapts to how you play. Keep moving, keep shooting and chain **Active Reloads** to crank your **Overdrive Multiplier**, complete zero-downtime in-arena objectives to draft transformative **Weapon Overclocks**, and descend endlessly for top rank on **Endless** and **Daily Seeded** leaderboards.
 
 ### Core Design Pillars
-1. **Skill Expression Over Stat Grind**: Every run starts on equal footing. Top leaderboard ranks come from mastering dodge timing, Active Reloads, positioning, and Overclock synergies—never from grinding `+50% HP` meta upgrades.
+1. **Skill Expression Over Stat Grind**: Every run starts on equal footing. Top leaderboard ranks come from mastering Active Reload timing, positioning, and Overclock synergies—never from grinding `+50% HP` meta upgrades.
 2. **Zero Dead Time**: No long corridors between fights. Objectives spawn *inside* the active arena, triggering immediate Crescendo surges and opening the Descent Portal to the next floor.
 3. **AI-Directed Tension (L4D2 / DRG DNA)**: Combat breathes through an adaptive `BUILD_UP → PEAK_HORDE → RELAX / CRESCENDO` rhythm, spawning counter-play Specials based on player behavior (camping, kiting, chokepoint holding).
 4. **Minimalist Geometry, Maximalist Juice**: Zero 2D sprite bottleneck. Ultra-readable geometric silhouettes (`Polygon2D` + shaders) carry 100% of the visual budget in tactile game feel: hitstop, 1-frame impact flashes, directional camera kick, persistent battle scars, and pitch-escalating audio.
@@ -27,7 +27,7 @@ Drop into compact, procedurally generated subterranean arenas where a condition-
 flowchart LR
     subgraph Moment["10-Second Combat Loop"]
         Move["Kite & Position"] --> Shoot["Twin-Stick Fire"]
-        Shoot --> Skill["Dodge / Active Reload"]
+        Shoot --> Skill["Active Reload + Shockwave"]
         Skill --> OD["Build Overdrive (1.0x - 5.0x)"]
         OD --> Move
     end
@@ -58,11 +58,9 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 |---|---|---|---|
 | **Move** | Left floating virtual joystick. The ship faces where it moves unless Attack is aiming it | `W A S D` | 360° movement; deadzone 12%, full speed at 75% radius |
 | **Aim & Shoot** | Large Attack button (bottom-right; anywhere free on the right half works). Hold to fire where the ship faces, drag to aim anywhere, independent of movement | Mouse cursor + `LMB` | Precision 360° aiming & firing |
-| **Dodge** | Right-thumb button (left of Attack) | `Space`, `Shift` or `RMB` | Directional burst along move vector with i-frames; lands the Active Reload in the sweet spot |
-| **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading), or press Attack or Dodge in the sweet spot | `R` (start) · `R`, `LMB` or Dodge (sweet-spot) | Triggers reload / hits Active Reload sweet-spot |
+| **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading), or press Attack in the sweet spot | `R` (start) · `R` or `LMB` (sweet-spot) | Triggers reload / hits Active Reload sweet-spot, which also releases the Shockwave |
 
 ### Mobile Input Forgiveness (Skill-Friendly, Never Frustrating)
-- **Input Buffering (100ms)**: Pressing Dodge slightly before cooldown finishes executes immediately on frame 0.
 - **Clear View**: On touch the camera ignores the arena walls and zooms in `1.2x`, so the ship stays centered between the thumbs.
 - **Aim Assist (Subtle, Toggleable)**: Light magnetic snapping (`±6°`) toward enemy centers only on touch input; disabled for mouse.
 
@@ -74,22 +72,21 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 - **Max HP**: `100` (4 discrete armor/HP segments of 25 HP; clear audio/visual break per segment).
 - **Base Move Speed**: `260 px/s` (scales up to `300 px/s` at Overdrive `5.0x`).
 
-### 4.2 Dodge
-- **Burst**: Distance `155 px`, Duration `0.16s`, Invulnerability `0.18s`, Cooldown `0.9s`.
-- **Direction**: Along the move input, or where the ship faces when standing still.
-- **Passes through enemies and their shots**, so it is the way out of a surround and the way behind a Bulwark.
-- **Reload link**: A dodge inside the Active Reload sweet spot lands it (see 4.3).
+### 4.2 Reload Shockwave
+- **Trigger**: Every landed Active Reload. It needs no button of its own.
+- **Effect**: Throws every enemy within `150px` back `130px` and interrupts Specials that are winding up. It deals no damage, and the Bulwark's weight resists most of the push.
+- **Cooldown**: `1.5s`, shorter than it takes to empty a magazine.
+- **Breaking a surround**: Land the reload, then run through the gap. With a nearly full magazine, press Reload early to bring the next sweet spot forward.
 
 ### 4.3 Active Reload
 - Triggered automatically on empty mag or manually via Reload button.
 - **One place to look**: A magazine bar sits just under the ship on every device and turns into the reload bar when the gun runs dry. One pip per round; the last 25% stand taller and turn orange, then crimson, with a number. A marker sweeps the reload bar over `1.1s`, and the sweet spot swells white while a press will land. It is drawn `1.3x` larger on touch. The mouse crosshair only repeats the ammo color.
 - **Timing cue**: A tick (and a short vibration on touch, with a menu toggle) plays `0.1s` before the sweet spot, so a reaction to it lands inside.
 - **Attack press**: On touch, pressing Attack during a reload counts as the sweet-spot press. A mistimed press spends the chance but never jams. The Reload button still jams.
-- **Dodge**: Dodging inside the sweet spot lands the Active Reload, on every device. A dodge at any other moment leaves the reload and its chance untouched, and never jams.
 - **Attack button**: A fresh attack click during a reload counts as the sweet-spot press.
 - **Forgiveness**: Presses in the first `0.3s` of a reload are ignored, so pressing Reload just as the mag runs dry never jams. Presses up to `0.04s` outside the sweet spot still hit, and a press within `0.15s` after a reload does not start another.
 - **Sweet-Spot Window (`0.42s – 0.62s`)**:
-  - **Hit**: Instant reload completion + **Overcharged Rounds (`3.0s`)** → `+35%` fire rate, `+1` pierce, cyan tracer trails, crisp metallic chime.
+  - **Hit**: Instant reload completion + **Overcharged Rounds (`3.0s`)** → `+35%` fire rate, `+1` pierce, cyan tracer trails, crisp metallic chime, and the Reload Shockwave (see 4.2).
   - **Miss (Early/Late)**: Brief `0.45s` jam stall with dull clunk sound (pure risk-reward).
   - **Ignore**: Completes normal `1.1s` reload safely with no penalty.
 
@@ -121,7 +118,7 @@ Drafted `1-of-3` upon completing each floor's Micro-Objective. Inspired by DRG O
 | **2. Cryo Vent** | Balanced | Hitting an Active Reload unleashes a `160px` frost nova; frozen enemies shatter on death for AoE damage. | Turns reload timing into an offensive crowd-control nuke. |
 | **3. Chain Arc** | Balanced | While at Overdrive ≥ `3.0x`, every kill arcs lightning to `2` nearby enemies for `60%` weapon damage. | Rewards keeping Overdrive high without taking chip damage. |
 | **4. Volatile Shells** | Clean | Enemies killed within `1.5s` of an overcharged hit explode (`90px` radius, `35` dmg), chaining to others hit the same way. | Land an Active Reload → spray the pack → chain-detonate it. |
-| **5. Blink-Strike** | Balanced | Dodging through an enemy marks them for `2.5s`; next shot on a marked target is a guaranteed `2.5x` crit + hitstop. | Rewards daring dodge-through positioning on Bulwarks/Specials. |
+| **5. Shock Mark** | Balanced | Landing an Active Reload marks enemies within `160px` for `2.5s`; the next shot on each is a guaranteed `2.5x` crit + hitstop, even through armor. | Reload up close to Bulwarks and Specials, then pick off the marked targets. |
 | **6. Kinetic Overclock** | Unstable | `+60%` fire rate and `+1` pierce, **but** Active Reload sweet-spot is `35%` narrower. | High-risk ceiling for leaderboard veterans. |
 
 *(Post-MVP Roadmap: Unlockable starting sidegrade weapons such as **Breach Shotgun**, **Rail-Lance**, and **Arc SMG**, each with unique Active Reload timing and Overclock pools.)*
@@ -134,10 +131,10 @@ Every enemy uses a distinct **shape + color + telegraph** so players can read a 
 
 | Archetype | Shape & Palette | HP (Floor 1) | Speed | Behavior & Telegraph | Skill Counterplay |
 |---|---|---|---|---|---|
-| **Swarmer** | Sharp Triangle (`#FF6B35` Orange) | `28` | `185 px/s` | Spawns in packs of 6–12; flanks around cover to surround player. | Kite into a line → wipe with Overcharged pierce / Volatile Shells. Dodge through the gap when surrounded. |
-| **Pouncer** *(Hunter)* | Elongated Chevron (`#FF1E56` Crimson) | `75` | `210 px/s` (lunge `680 px/s`) | Stalks mid-range, **coils for 0.55s** with a bright white laser-line telegraph + rising shriek, then lunges. | **Dodge sideways as it lunges** (its direction is locked), then shoot it while it recovers for `0.8s`. |
-| **Spitter** *(Acid)* | Pulsing Hexagon (`#7CFC00` Acid Green) | `65` | `135 px/s` | Maintains distance; **charges glowing core for 0.6s**, fires lobbed acid orb leaving a `4s` DoT pool. | **Keep moving or dodge through the orb**, then push in and shoot it during its `1.9s` recovery. |
-| **Bulwark** *(Charger/Praetorian)* | Heavy Octagon (`#8A2BE2` Violet + `#00F5FF` Cyan Rear Core) | `220` | `110 px/s` | Frontal armor plate deflects bullets (`0` dmg, metallic spark); slowly pressures chokepoints. Up close it winds up for `0.6s`, then slams a `92px` ring. | **Dodge behind** it during the wind-up to shred its glowing Cyan Core (`2.5x` weakpoint dmg). |
+| **Swarmer** | Sharp Triangle (`#FF6B35` Orange) | `28` | `185 px/s` | Spawns in packs of 6–12; flanks around cover to surround player. | Kite into a line → wipe with Overcharged pierce / Volatile Shells. Land a reload to break a surround. |
+| **Pouncer** *(Hunter)* | Elongated Chevron (`#FF1E56` Crimson) | `75` | `210 px/s` (lunge `680 px/s`) | Stalks mid-range, **coils for 0.55s** with a bright white laser-line telegraph + rising shriek, then lunges. | **Sidestep as it lunges** (its direction is locked), then shoot it while it recovers for `0.8s`. |
+| **Spitter** *(Acid)* | Pulsing Hexagon (`#7CFC00` Acid Green) | `65` | `135 px/s` | Maintains distance; **charges glowing core for 0.6s**, fires lobbed acid orb leaving a `4s` DoT pool. | **Keep moving so the orb misses**, then push in and shoot it during its `1.9s` recovery. |
+| **Bulwark** *(Charger/Praetorian)* | Heavy Octagon (`#8A2BE2` Violet + `#00F5FF` Cyan Rear Core) | `220` | `110 px/s` | Frontal armor plate deflects bullets (`0` dmg, metallic spark); slowly pressures chokepoints. Up close it winds up for `0.6s`, then slams a `92px` ring. | **Step out of the ring** during the wind-up, then circle behind while it recovers for `1.3s` to shred its glowing Cyan Core (`2.5x` weakpoint dmg). |
 
 ### Endless Floor Scaling Formula
 For Sector Floor $F \ge 1$:
@@ -169,8 +166,8 @@ stateDiagram-v2
 ### Condition-Driven Special Selection
 Instead of pure random rolls, the Director inspects player telemetry over the last `6s`:
 - **Player stayed within a `180px` radius (Camping)** → High weight for **Spitter** (forces relocation with acid pools).
-- **Player moving fast with low Stress (`S < 0.35`)** → High weight for **Pouncer** (tests reflex dodging).
-- **Player holding a narrow chokepoint with high kills/sec** → High weight for **Bulwark** (pushes through gunfire, forcing a flanking dodge).
+- **Player moving fast with low Stress (`S < 0.35`)** → High weight for **Pouncer** (tests reflex sidestepping).
+- **Player holding a narrow chokepoint with high kills/sec** → High weight for **Bulwark** (pushes through gunfire, forcing a flanking run).
 
 ---
 
@@ -215,7 +212,8 @@ Because the game uses **minimalist geometric shapes**, *game feel* is a first-cl
 |---|---|---|---|---|---|
 | **Bullet Hit** | `0ms` | No | `1px` micro | Contact star + sparks + body squash + 50ms white hit-flash shader | Crisp percussive tick |
 | **Swarmer Kill** | `0ms` | No | `2px` | The body breaks apart along the killing shot, and the pieces stay on the floor | Pitch-escalating chime (scales with combo) |
-| **Active Reload Hit** | `20ms` | Subtle cyan flash | `3px` | Radial cyan ring burst + zoom punch (`1.0 → 1.03`) | Sharp metallic *clack-zing!* |
+| **Active Reload Hit** | `20ms` | Subtle cyan flash | `3px` | Zoom punch (`1.0 → 1.03`) | Sharp metallic *clack-zing!* |
+| **Reload Shockwave** | `28–50ms`, by enemies hit | No | `5–9px` | White ring out to its full reach with a cyan inner ring, contact stars and squashed bodies | Low thump under the reload sound |
 | **Last 5 Rounds** | — | — | — | Ammo pips under the ship stand taller, orange then crimson, with a count | Tick rising in pitch, low clunk when dry |
 | **Elite / Special Kill** | `40ms` | One held pose in the Special's color | `7px` | Geometric shatter + lingering floor scar | Deep synth crunch + Overdrive swell |
 | **Player Hit** | `50ms` | Red teeth on the screen edge facing the attacker | `12px` | Armor-segment shatter particles | Low-pass muffle (0.4s) + glass/shield crack |
