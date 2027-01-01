@@ -536,3 +536,21 @@ func test_touch_camera_keeps_the_ship_centered_at_the_walls() -> void:
 		var drift: float = camera.get_screen_center_position().distance_to(player.global_position)
 		check((drift < 20.0) == touch, "touch=%s: ship is %.0fpx from the center" % [touch, drift])
 	TouchInput.reset()
+
+
+func test_everything_that_breaks_leaves_debris() -> void:
+	var scenes: Dictionary = {
+		"res://scenes/enemies/swarmer.tscn": 3,
+		"res://scenes/enemies/pouncer.tscn": 6,
+		"res://scenes/enemies/spitter.tscn": 12,
+		"res://scenes/enemies/bulwark.tscn": 16,
+		"res://scenes/arena/hazard_node.tscn": 12,
+		"res://scenes/arena/destructible_cover.tscn": 8,
+	}
+	for path: String in scenes:
+		JuiceManager._clear_world_fx()
+		var target: Node = spawn(path)
+		await wait_physics(2)
+		target.call(&"take_damage", 9999.0, Vector2.RIGHT)
+		await wait_seconds(0.8)
+		check_eq(JuiceManager._debris_points.size() / 3, scenes[path], "%s leaves its pieces on the floor" % path.get_file())
