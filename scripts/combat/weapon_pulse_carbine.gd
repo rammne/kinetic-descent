@@ -298,8 +298,8 @@ func request_attack_reload() -> void:
 		request_reload()
 
 
-## Touch: a fresh tap with the aiming thumb, so nobody has to reach for the Reload button.
-## The same tap also grabs the aim stick, so a mistimed one spends the chance but never jams.
+## Touch: a fresh press of Attack, so nobody has to reach for the Reload button.
+## That press also means "keep shooting", so a mistimed one spends the chance but never jams.
 func request_tap_reload() -> void:
 	if not can_attempt_active_reload() or _reload_elapsed < EARLY_PRESS_GRACE:
 		return

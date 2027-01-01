@@ -1,11 +1,11 @@
 class_name TouchControls
 extends CanvasLayer
-## Mobile twin-stick touch controls for Kinetic Descent (Issue #09).
-## Multi-touch isolated floating joysticks + Shove-Parry, Dash, and Active Reload
-## buttons with desktop auto-hide and emulate_touch_from_mouse safety.
+## Mobile touch controls for Kinetic Descent (Issue #09). The left floating joystick moves
+## and turns the ship. The right thumb only acts: Attack, Shove-Parry, Dash and Reload, with desktop auto-hide and emulate_touch_from_mouse safety.
 
 const PLAYER_GROUP: StringName = &"player"
 
+const BTN_ATTACK: StringName = &"attack"
 const BTN_SHOVE: StringName = &"shove"
 const BTN_DASH: StringName = &"dash"
 const BTN_RELOAD: StringName = &"reload"
@@ -13,14 +13,13 @@ const BTN_RELOAD: StringName = &"reload"
 const REF_VIEWPORT: Vector2 = Vector2(1280.0, 720.0)
 const STICK_DEADZONE: float = 0.12
 const STICK_FULL_RANGE: float = 0.75
-const AIM_AUTO_FIRE_THRESHOLD: float = 0.40
 
 const MOVE_STICK_RADIUS_BASE: float = 78.0
-const AIM_STICK_RADIUS_BASE: float = 72.0
-const SHOVE_RADIUS_BASE: float = 58.0
-const DASH_RADIUS_BASE: float = 44.0
+const ATTACK_RADIUS_BASE: float = 74.0
+const SHOVE_RADIUS_BASE: float = 56.0
+const DASH_RADIUS_BASE: float = 50.0
 ## About 9 mm across on a phone, the usual minimum for a comfortable tap.
-const RELOAD_RADIUS_BASE: float = 52.0
+const RELOAD_RADIUS_BASE: float = 50.0
 const HIT_PADDING_BASE: float = 6.0
 
 const DASH_PARRY_FLASH_DURATION: float = 0.45
@@ -53,7 +52,7 @@ var _last_viewport_size: Vector2 = Vector2.ZERO
 
 # Multi-touch tracking
 var _move_touch_id: int = -1
-var _aim_touch_id: int = -1
+var _attack_touch_id: int = -1
 var _button_touch_ids: Dictionary = {}
 
 # Left joystick state
@@ -62,19 +61,10 @@ var _move_origin: Vector2 = Vector2.ZERO
 var _move_current: Vector2 = Vector2.ZERO
 var _move_output: Vector2 = Vector2.ZERO
 
-# Right joystick state
-var _aim_active: bool = false
-var _aim_origin: Vector2 = Vector2.ZERO
-var _aim_current: Vector2 = Vector2.ZERO
-var _aim_output: Vector2 = Vector2.ZERO
-var _aim_firing: bool = false
-
 # Responsive layout cache
 var _ui_scale: float = 1.0
 var _move_rest_center: Vector2 = Vector2(170.0, 545.0)
-var _aim_rest_center: Vector2 = Vector2(925.0, 565.0)
 var _move_radius: float = MOVE_STICK_RADIUS_BASE
-var _aim_radius: float = AIM_STICK_RADIUS_BASE
 var _button_centers: Dictionary = {}
 var _button_radii: Dictionary = {}
 var _button_hit_radii: Dictionary = {}
@@ -183,26 +173,28 @@ func _update_layout() -> void:
 	_ui_scale = s
 
 	_move_radius = MOVE_STICK_RADIUS_BASE * s
-	_aim_radius = AIM_STICK_RADIUS_BASE * s
 	_move_rest_center = Vector2(170.0 * s, vp_size.y - 175.0 * s)
-	_aim_rest_center = Vector2(vp_size.x - 355.0 * s, vp_size.y - 155.0 * s)
 
+	var attack_r: float = ATTACK_RADIUS_BASE * s
 	var shove_r: float = SHOVE_RADIUS_BASE * s
 	var dash_r: float = DASH_RADIUS_BASE * s
 	var reload_r: float = RELOAD_RADIUS_BASE * s
 	var hit_pad: float = HIT_PADDING_BASE * s
 
 	_button_centers = {
-		BTN_SHOVE: Vector2(vp_size.x - 108.0 * s, vp_size.y - 112.0 * s),
-		BTN_DASH: Vector2(vp_size.x - 208.0 * s, vp_size.y - 208.0 * s),
-		BTN_RELOAD: Vector2(vp_size.x - 280.0 * s, vp_size.y - 306.0 * s),
+		BTN_ATTACK: Vector2(vp_size.x - 135.0 * s, vp_size.y - 135.0 * s),
+		BTN_SHOVE: Vector2(vp_size.x - 300.0 * s, vp_size.y - 105.0 * s),
+		BTN_DASH: Vector2(vp_size.x - 262.0 * s, vp_size.y - 255.0 * s),
+		BTN_RELOAD: Vector2(vp_size.x - 110.0 * s, vp_size.y - 300.0 * s),
 	}
 	_button_radii = {
+		BTN_ATTACK: attack_r,
 		BTN_SHOVE: shove_r,
 		BTN_DASH: dash_r,
 		BTN_RELOAD: reload_r,
 	}
 	_button_hit_radii = {
+		BTN_ATTACK: attack_r + hit_pad,
 		BTN_SHOVE: shove_r + hit_pad,
 		BTN_DASH: dash_r + hit_pad,
 		BTN_RELOAD: reload_r + hit_pad,
@@ -258,12 +250,8 @@ func get_move_output() -> Vector2:
 	return _move_output
 
 
-func get_aim_output() -> Vector2:
-	return _aim_output
-
-
 func is_virtual_firing() -> bool:
-	return _aim_firing
+	return _attack_touch_id != -1
 
 
 func get_button_center(button_id: StringName) -> Vector2:
@@ -276,10 +264,6 @@ func get_button_radius(button_id: StringName) -> float:
 
 func get_left_stick_rest_center() -> Vector2:
 	return _move_rest_center
-
-
-func get_right_stick_rest_center() -> Vector2:
-	return _aim_rest_center
 
 
 func get_stick_radius() -> float:
@@ -304,19 +288,13 @@ func is_reload_pulsing() -> bool:
 
 func _release_all_inputs() -> void:
 	_move_touch_id = -1
-	_aim_touch_id = -1
+	_attack_touch_id = -1
 	_button_touch_ids.clear()
 
 	_move_active = false
 	_move_origin = _move_rest_center
 	_move_current = _move_rest_center
 	_move_output = Vector2.ZERO
-
-	_aim_active = false
-	_aim_origin = _aim_rest_center
-	_aim_current = _aim_rest_center
-	_aim_output = Vector2.ZERO
-	_aim_firing = false
 
 	var p: Node = _resolve_player()
 	if p != null:
@@ -440,13 +418,10 @@ func _handle_screen_touch(event: InputEventScreenTouch) -> bool:
 			return true
 		return false
 
-	# Priority 3: Right half (excluding button hit areas) -> aim & auto-fire stick
-	if _aim_touch_id == -1:
-		_aim_touch_id = event.index
-		_aim_active = true
-		_aim_origin = pos
-		_aim_current = pos
-		_update_aim_stick()
+	# Priority 3: anywhere else on the right half -> attack, so the thumb can land loosely
+	if _attack_touch_id == -1:
+		_attack_touch_id = event.index
+		_set_attacking(true)
 		_tap_reload()
 		_request_redraw()
 		return true
@@ -454,7 +429,7 @@ func _handle_screen_touch(event: InputEventScreenTouch) -> bool:
 	return false
 
 
-## Landing the aiming thumb during a reload also counts as an Active Reload press.
+## Pressing Attack during a reload also counts as an Active Reload press.
 func _tap_reload() -> void:
 	var p: Node = _resolve_player()
 	if p != null and p.has_method("request_tap_reload"):
@@ -465,12 +440,6 @@ func _handle_screen_drag(event: InputEventScreenDrag) -> bool:
 	if event.index == _move_touch_id:
 		_move_current = event.position
 		_update_move_stick()
-		_request_redraw()
-		return true
-
-	if event.index == _aim_touch_id:
-		_aim_current = event.position
-		_update_aim_stick()
 		_request_redraw()
 		return true
 
@@ -491,16 +460,9 @@ func _handle_touch_release(finger_id: int) -> bool:
 			p.set_virtual_move_input(Vector2.ZERO)
 		handled = true
 
-	if finger_id == _aim_touch_id:
-		_aim_touch_id = -1
-		_aim_active = false
-		_aim_origin = _aim_rest_center
-		_aim_current = _aim_rest_center
-		_aim_output = Vector2.ZERO
-		_aim_firing = false
-		var p: Node = _resolve_player()
-		if p != null and p.has_method("set_virtual_fire_pressed"):
-			p.set_virtual_fire_pressed(false)
+	if finger_id == _attack_touch_id:
+		_attack_touch_id = -1
+		_set_attacking(false)
 		handled = true
 
 	var released_btns: Array[StringName] = []
@@ -517,7 +479,7 @@ func _handle_touch_release(finger_id: int) -> bool:
 
 
 func _is_touch_claimed(finger_id: int) -> bool:
-	if finger_id == _move_touch_id or finger_id == _aim_touch_id:
+	if finger_id == _move_touch_id or finger_id == _attack_touch_id:
 		return true
 	for key in _button_touch_ids.keys():
 		if int(_button_touch_ids[key]) == finger_id:
@@ -552,27 +514,15 @@ func _update_move_stick() -> void:
 	var p: Node = _resolve_player()
 	if p != null and p.has_method("set_virtual_move_input"):
 		p.set_virtual_move_input(_move_output)
+	# The ship faces where the stick points, and keeps facing there after it is let go.
+	if p != null and _move_output != Vector2.ZERO and p.has_method("set_virtual_aim_direction"):
+		p.set_virtual_aim_direction(_move_output)
 
 
-func _update_aim_stick() -> void:
-	var offset: Vector2 = _aim_current - _aim_origin
-	var radius: float = maxf(_aim_radius, 1.0)
-	var norm_dist: float = offset.length() / radius
-
+func _set_attacking(pressed: bool) -> void:
 	var p: Node = _resolve_player()
-	if norm_dist >= STICK_DEADZONE:
-		var dir: Vector2 = offset.normalized()
-		_aim_output = dir
-		if p != null and p.has_method("set_virtual_aim_direction"):
-			p.set_virtual_aim_direction(dir)
-	else:
-		_aim_output = Vector2.ZERO
-
-	var should_fire: bool = norm_dist >= AIM_AUTO_FIRE_THRESHOLD
-	if should_fire != _aim_firing:
-		_aim_firing = should_fire
-		if p != null and p.has_method("set_virtual_fire_pressed"):
-			p.set_virtual_fire_pressed(_aim_firing)
+	if p != null and p.has_method("set_virtual_fire_pressed"):
+		p.set_virtual_fire_pressed(pressed)
 
 
 func _trigger_button(btn_id: StringName) -> void:
@@ -694,7 +644,7 @@ func _on_overlay_draw() -> void:
 		return
 
 	_draw_move_stick()
-	_draw_aim_stick()
+	_draw_attack_button()
 	_draw_shove_button()
 	_draw_dash_button()
 	_draw_reload_button()
@@ -726,31 +676,12 @@ func _draw_move_stick() -> void:
 		c.draw_circle(nub_pos, nub_r * 0.35, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.9))
 
 
-func _draw_aim_stick() -> void:
-	var c: Control = _draw_overlay
-	var origin: Vector2 = _aim_origin if _aim_active else _aim_rest_center
-	var nub_pos: Vector2 = origin
-	if _aim_active:
-		nub_pos = origin + (_aim_current - origin).limit_length(_aim_radius)
-
-	var ring_col: Color = COLOR_CYAN if _aim_firing else (Color(COLOR_WHITE.r, COLOR_WHITE.g, COLOR_WHITE.b, 0.72) if _aim_active else Color(COLOR_WHITE.r, COLOR_WHITE.g, COLOR_WHITE.b, 0.24))
-	var fill_col: Color = Color(COLOR_SLATE.r, COLOR_SLATE.g, COLOR_SLATE.b, 0.45 if _aim_active else 0.20)
-	var fire_ring_alpha: float = 0.65 if _aim_firing else (0.30 if _aim_active else 0.14)
-
-	c.draw_circle(origin, _aim_radius, fill_col)
-	c.draw_arc(origin, _aim_radius, 0.0, TAU, 40, ring_col, (3.2 if _aim_firing else 2.2) * _ui_scale, true)
-	# 40% auto-fire threshold guide ring
-	c.draw_arc(origin, _aim_radius * AIM_AUTO_FIRE_THRESHOLD, 0.0, TAU, 28, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, fire_ring_alpha), 1.6 * _ui_scale, true)
-
-	if _aim_active:
-		c.draw_line(origin, nub_pos, Color(ring_col.r, ring_col.g, ring_col.b, 0.55), 2.5 * _ui_scale, true)
-
-	var nub_r: float = _aim_radius * 0.32
-	var nub_edge: Color = COLOR_CYAN if _aim_firing else Color(COLOR_WHITE.r, COLOR_WHITE.g, COLOR_WHITE.b, 0.88 if _aim_active else 0.28)
-	c.draw_circle(nub_pos, nub_r, Color(COLOR_DEEP.r, COLOR_DEEP.g, COLOR_DEEP.b, 0.75 if _aim_active else 0.32))
-	c.draw_arc(nub_pos, nub_r, 0.0, TAU, 24, nub_edge, 2.2 * _ui_scale, true)
-	if _aim_firing:
-		c.draw_circle(nub_pos, nub_r * 0.42, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.92))
+func _draw_attack_button() -> void:
+	var center: Vector2 = _button_centers.get(BTN_ATTACK, Vector2.ZERO) as Vector2
+	var radius: float = float(_button_radii.get(BTN_ATTACK, ATTACK_RADIUS_BASE * _ui_scale))
+	var pressed: bool = is_virtual_firing()
+	var fill: Color = Color(COLOR_WARN, 0.5) if pressed else Color(COLOR_SLATE, 0.62)
+	_draw_action_button(center, radius, fill, COLOR_WHITE if pressed else COLOR_WARN, "ATTACK", COLOR_WHITE, 0.0, 1.0, 0.0)
 
 
 func _draw_shove_button() -> void:
