@@ -385,15 +385,15 @@ func _setup_overlay() -> void:
 	_edge_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_edge_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_edge_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	_edge_rect.texture = _build_edge_texture(COLOR_CYAN)
+	_edge_rect.texture = _build_edge_texture(COLOR_CYAN, 0.80)
 	_edge_rect.visible = false
 	_overlay_layer.add_child(_edge_rect)
 
 
 ## Radial gradient that is clear in the middle and tinted at the screen edges.
-func _build_edge_texture(tint: Color) -> GradientTexture2D:
+func _build_edge_texture(tint: Color, clear_radius: float = 0.48) -> GradientTexture2D:
 	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.48, 0.78, 1.0])
+	grad.offsets = PackedFloat32Array([0.0, clear_radius, lerpf(clear_radius, 1.0, 0.58), 1.0])
 	grad.colors = PackedColorArray([
 		Color(tint, 0.0),
 		Color(tint, 0.0),
@@ -800,7 +800,7 @@ func _update_overdrive_escalation(real_delta: float) -> void:
 	_edge_rect.visible = _overdrive_tier >= 5
 	if _edge_rect.visible:
 		_edge_phase += real_delta * EDGE_PULSE_RATE
-		_edge_rect.modulate.a = 0.20 + 0.08 * sin(_edge_phase)
+		_edge_rect.modulate.a = 0.11 + 0.05 * sin(_edge_phase)
 
 
 func _apply_glow() -> void:
