@@ -46,7 +46,7 @@ const RECOIL_RECOVERY: float = 14.0
 @export var dash_distance: float = 155.0
 @export var dash_duration: float = 0.16
 @export var dash_iframes: float = 0.18
-@export var dash_cooldown: float = 1.4
+@export var dash_cooldown: float = 0.9
 
 @export_group("Shove-Parry")
 @export var shove_cooldown: float = 0.85
@@ -342,6 +342,8 @@ func perform_dash(direction: Vector2) -> void:
 	_dash_hit_ids.clear()
 
 	EventBus.dash_triggered.emit(global_position, _dash_direction)
+	if weapon != null:
+		weapon.request_dodge_reload()
 
 
 func _detect_dash_through() -> void:
