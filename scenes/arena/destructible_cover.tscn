@@ -16,18 +16,21 @@ shape = SubResource("RectangleShape2D_cover")
 [node name="VisualRoot" type="Node2D" parent="."]
 
 [node name="BasePolygon" type="Polygon2D" parent="VisualRoot"]
-color = Color(0.164706, 0.203922, 0.278431, 1)
-polygon = PackedVector2Array(-20, -26, 20, -26, 26, -20, 26, 20, 20, 26, -20, 26, -26, 20, -26, -20)
+color = Color(0.17, 0.18, 0.21, 1)
+polygon = PackedVector2Array(-26, -26, 26, -26, 26, 26, -26, 26)
 
 [node name="InnerPolygon" type="Polygon2D" parent="VisualRoot"]
-color = Color(0.231373, 0.286275, 0.388235, 1)
-polygon = PackedVector2Array(-14, -18, 14, -18, 18, -14, 18, 14, 14, 18, -14, 18, -18, 14, -18, -14)
+color = Color(0.4, 0.42, 0.47, 1)
+polygon = PackedVector2Array(-26, -30, 26, -30, 26, 14, -26, 14)
 
-[node name="BorderLine" type="Line2D" parent="VisualRoot"]
-closed = true
+[node name="TopPanel" type="Polygon2D" parent="VisualRoot"]
+color = Color(0, 0, 0, 0.17)
+polygon = PackedVector2Array(-19, -23, 9, -23, 19, -13, 19, 7, -9, 7, -19, -3)
+
+[node name="EdgeLight" type="Line2D" parent="VisualRoot"]
 width = 2.0
-default_color = Color(0.356863, 0.439216, 0.580392, 1)
-points = PackedVector2Array(-20, -26, 20, -26, 26, -20, 26, 20, 20, 26, -20, 26, -26, 20, -26, -20)
+default_color = Color(0.64, 0.67, 0.73, 1)
+points = PackedVector2Array(-25, 14, -25, -29, 26, -29)
 
 [node name="CrackStage1" type="Line2D" parent="VisualRoot"]
 visible = false

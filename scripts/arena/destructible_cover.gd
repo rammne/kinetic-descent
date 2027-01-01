@@ -53,8 +53,8 @@ func _update_crack_visuals() -> void:
 		_crack_stage_2.visible = ratio < 0.33
 	if _inner_polygon != null:
 		_inner_polygon.color = (
-			Color(0.36, 0.32, 0.30, 1.0) if ratio < 0.33
-			else Color(0.231373, 0.286275, 0.388235, 1.0)
+			Color(0.33, 0.28, 0.27, 1.0) if ratio < 0.33
+			else Color(0.4, 0.42, 0.47, 1.0)
 		)
 
 
