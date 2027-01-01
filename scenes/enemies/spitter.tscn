@@ -17,6 +17,11 @@ shape = SubResource("CircleShape2D_spitter")
 color = Color(0.486275, 0.988235, 0, 1)
 polygon = PackedVector2Array(17, 0, 8.5, 14.7, -8.5, 14.7, -17, 0, -8.5, -14.7, 8.5, -14.7)
 
+[node name="Facet" type="Polygon2D" parent="Visual"]
+use_parent_material = true
+color = Color(0, 0, 0, 0.34)
+polygon = PackedVector2Array(17, 0, 8.5, 14.7, -8.5, 14.7, -17, 0)
+
 [node name="Core" type="Polygon2D" parent="Visual"]
 color = Color(0.2, 0.42, 0.02, 1)
 polygon = PackedVector2Array(8, 0, 4, 6.9, -4, 6.9, -8, 0, -4, -6.9, 4, -6.9)
