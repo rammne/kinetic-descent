@@ -31,7 +31,6 @@ const TIER_COLORS: Array[Color] = [
 const CALLOUT_HOLD_DURATION: float = 0.55
 const CALLOUT_FADE_DURATION: float = 0.28
 const SCORE_DELTA_DURATION: float = 0.85
-const RELOAD_FADE_DURATION: float = 0.18
 const DAMAGE_FLASH_DURATION: float = 0.22
 const SEGMENT_BREAK_DURATION: float = 0.38
 
@@ -47,10 +46,7 @@ var _score: int = 0
 var _current_ammo: int = 24
 var _max_ammo: int = 24
 var _is_overcharged: bool = false
-var _is_reload_active: bool = false
 var _is_reload_jammed: bool = false
-var _sweet_spot_start: float = 0.38
-var _sweet_spot_end: float = 0.56
 
 var _segment_panels: Array[Panel] = []
 var _segment_fills: Array[ColorRect] = []
@@ -69,9 +65,6 @@ var _hp_group_base_pos: Vector2 = Vector2.ZERO
 
 var _ammo_panel_style: StyleBoxFlat = null
 var _ammo_tween: Tween = null
-var _reload_track_style: StyleBoxFlat = null
-var _reload_fade_tween: Tween = null
-var _reload_flash_tween: Tween = null
 var _callout_panel_style: StyleBoxFlat = null
 var _callout_tween: Tween = null
 var _signals_connected: bool = false
@@ -95,10 +88,6 @@ var _signals_connected: bool = false
 
 @onready var _callout_panel: PanelContainer = $Root/BottomCenterCombat/CalloutSlot/CalloutPanel
 @onready var _callout_label: Label = $Root/BottomCenterCombat/CalloutSlot/CalloutPanel/CalloutLabel
-@onready var _reload_track: Panel = $Root/BottomCenterCombat/ReloadSlot/ReloadTrack
-@onready var _reload_sweet_spot: ColorRect = $Root/BottomCenterCombat/ReloadSlot/ReloadTrack/SweetSpot
-@onready var _reload_fill: ColorRect = $Root/BottomCenterCombat/ReloadSlot/ReloadTrack/ReloadFill
-@onready var _reload_cursor: ColorRect = $Root/BottomCenterCombat/ReloadSlot/ReloadTrack/ReloadCursor
 
 @onready var _ammo_panel: PanelContainer = $Root/BottomCenterCombat/AmmoPanel
 @onready var _ammo_current_label: Label = $Root/BottomCenterCombat/AmmoPanel/AmmoRow/AmmoCurrentLabel
@@ -116,7 +105,6 @@ func _ready() -> void:
 
 	_callout_panel.modulate.a = 0.0
 	_score_delta_label.modulate.a = 0.0
-	_reload_track.modulate.a = 0.0
 	_overcharged_badge.visible = false
 
 	_connect_event_bus()
@@ -156,12 +144,6 @@ func _cache_dynamic_styles() -> void:
 		if base_ammo is StyleBoxFlat:
 			_ammo_panel_style = (base_ammo as StyleBoxFlat).duplicate()
 			_ammo_panel.add_theme_stylebox_override("panel", _ammo_panel_style)
-
-	if _reload_track != null:
-		var base_reload: StyleBox = _reload_track.get_theme_stylebox("panel")
-		if base_reload is StyleBoxFlat:
-			_reload_track_style = (base_reload as StyleBoxFlat).duplicate()
-			_reload_track.add_theme_stylebox_override("panel", _reload_track_style)
 
 	if _callout_panel != null:
 		var base_callout: StyleBox = _callout_panel.get_theme_stylebox("panel")
@@ -271,10 +253,6 @@ func _kill_all_tweens() -> void:
 	_score_delta_tween = null
 	_kill_tween(_ammo_tween)
 	_ammo_tween = null
-	_kill_tween(_reload_fade_tween)
-	_reload_fade_tween = null
-	_kill_tween(_reload_flash_tween)
-	_reload_flash_tween = null
 	_kill_tween(_callout_tween)
 	_callout_tween = null
 
@@ -328,15 +306,6 @@ func sync_from_player() -> void:
 		if weapon.has_method("is_overcharged"):
 			overcharged = bool(weapon.call("is_overcharged"))
 		set_ammo(cur_ammo, max_ammo_val, overcharged)
-		if weapon.has_method("is_reloading") and bool(weapon.call("is_reloading")):
-			var prog: float = float(weapon.call("get_reload_progress")) if weapon.has_method("get_reload_progress") else 0.0
-			var raw_dur: Variant = weapon.get("reload_duration")
-			var dur: float = maxf(float(raw_dur) if (raw_dur is float or raw_dur is int) else 1.1, 0.001)
-			var raw_ss0: Variant = weapon.get("sweet_spot_start")
-			var raw_ss1: Variant = weapon.get("sweet_spot_end")
-			var ss0: float = clampf((float(raw_ss0) if (raw_ss0 is float or raw_ss0 is int) else 0.42) / dur, 0.0, 1.0)
-			var ss1: float = clampf((float(raw_ss1) if (raw_ss1 is float or raw_ss1 is int) else 0.62) / dur, 0.0, 1.0)
-			set_reload_progress(prog, true, ss0, ss1)
 	else:
 		set_ammo(_current_ammo, _max_ammo, false)
 
@@ -664,64 +633,6 @@ func set_ammo(current: int, max_ammo: int, overcharged: bool) -> void:
 		_ammo_tween.tween_property(_ammo_panel, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-func set_reload_progress(progress: float, active: bool, sweet_spot_start: float, sweet_spot_end: float) -> void:
-	_is_reload_active = active
-	_sweet_spot_start = clampf(sweet_spot_start, 0.0, 1.0)
-	_sweet_spot_end = clampf(maxf(sweet_spot_end, _sweet_spot_start), 0.0, 1.0)
-	var clamped_progress: float = clampf(progress, 0.0, 1.0)
-
-	if _reload_sweet_spot != null:
-		_reload_sweet_spot.anchor_left = _sweet_spot_start
-		_reload_sweet_spot.anchor_right = _sweet_spot_end
-		_reload_sweet_spot.anchor_top = 0.0
-		_reload_sweet_spot.anchor_bottom = 1.0
-		_reload_sweet_spot.offset_left = 0.0
-		_reload_sweet_spot.offset_right = 0.0
-		_reload_sweet_spot.offset_top = 1.0
-		_reload_sweet_spot.offset_bottom = -1.0
-		_reload_sweet_spot.color = Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.55 if not _is_reload_jammed else 0.18)
-
-	if _reload_fill != null:
-		_reload_fill.visible = clamped_progress > 0.001
-		_reload_fill.anchor_left = 0.0
-		_reload_fill.anchor_right = clamped_progress
-		_reload_fill.anchor_top = 0.0
-		_reload_fill.anchor_bottom = 1.0
-		_reload_fill.offset_left = 1.0
-		_reload_fill.offset_right = -1.0
-		_reload_fill.offset_top = 1.0
-		_reload_fill.offset_bottom = -1.0
-		_reload_fill.color = COLOR_CRIMSON if _is_reload_jammed else Color(COLOR_WHITE.r, COLOR_WHITE.g, COLOR_WHITE.b, 0.72)
-
-	if _reload_cursor != null:
-		_reload_cursor.anchor_left = clamped_progress
-		_reload_cursor.anchor_right = clamped_progress
-		_reload_cursor.anchor_top = 0.0
-		_reload_cursor.anchor_bottom = 1.0
-		_reload_cursor.offset_left = -2.0
-		_reload_cursor.offset_right = 2.0
-		_reload_cursor.offset_top = -3.0
-		_reload_cursor.offset_bottom = 3.0
-		_reload_cursor.color = COLOR_CRIMSON if _is_reload_jammed else COLOR_WHITE
-
-	if _reload_track_style != null and active:
-		_reload_track_style.border_color = COLOR_CRIMSON if _is_reload_jammed else COLOR_BORDER_DIM
-
-	if _reload_track != null:
-		if active:
-			_kill_tween(_reload_flash_tween)
-			_kill_tween(_reload_fade_tween)
-			_reload_track.modulate.a = 1.0
-		elif _reload_flash_tween != null and _reload_flash_tween.is_valid():
-			pass
-		elif is_inside_tree():
-			_kill_tween(_reload_fade_tween)
-			_reload_fade_tween = create_tween()
-			_reload_fade_tween.tween_property(_reload_track, "modulate:a", 0.0, RELOAD_FADE_DURATION)
-		else:
-			_reload_track.modulate.a = 0.0
-
-
 func show_callout(text: String, accent_color: Color) -> void:
 	if _callout_panel == null or _callout_label == null:
 		return
@@ -746,22 +657,6 @@ func show_callout(text: String, accent_color: Color) -> void:
 	_callout_tween.tween_property(_callout_panel, "scale", Vector2.ONE, 0.07).set_ease(Tween.EASE_OUT)
 	_callout_tween.tween_interval(CALLOUT_HOLD_DURATION)
 	_callout_tween.tween_property(_callout_panel, "modulate:a", 0.0, CALLOUT_FADE_DURATION)
-
-
-func _flash_reload_track(color: Color) -> void:
-	if _reload_track == null or _reload_track_style == null:
-		return
-	_kill_tween(_reload_flash_tween)
-	_kill_tween(_reload_fade_tween)
-	_reload_track.modulate.a = 1.0
-	_reload_track_style.border_color = color
-	if _reload_fill != null:
-		_reload_fill.color = color
-	if not is_inside_tree():
-		return
-	_reload_flash_tween = create_tween()
-	_reload_flash_tween.tween_interval(0.16)
-	_reload_flash_tween.tween_property(_reload_track, "modulate:a", 0.0, RELOAD_FADE_DURATION)
 
 
 func _tier_from_multiplier(multiplier: float) -> int:
@@ -810,14 +705,12 @@ func _on_floor_descended(new_floor: int) -> void:
 
 func _on_run_started(_run_seed: int, _is_daily: bool) -> void:
 	_is_reload_jammed = false
-	_is_reload_active = false
 	_is_overcharged = false
 	_current_hp = _max_hp
 	for i in range(_segment_intact.size()):
 		_segment_intact[i] = true
 	sync_from_run_state()
 	set_hp(_max_hp, _max_hp, false)
-	set_reload_progress(0.0, false, _sweet_spot_start, _sweet_spot_end)
 	set_ammo(_current_ammo, _max_ammo, false)
 	if _callout_panel != null:
 		_kill_tween(_callout_tween)
@@ -831,10 +724,9 @@ func _on_ammo_changed(current: int, max_ammo: int, overcharged: bool) -> void:
 	set_ammo(current, max_ammo, overcharged)
 
 
-func _on_reload_progress_changed(progress: float, active: bool, sweet_spot_start: float, sweet_spot_end: float) -> void:
+func _on_reload_progress_changed(_progress: float, active: bool, _sweet_spot_start: float, _sweet_spot_end: float) -> void:
 	if not active:
 		_is_reload_jammed = false
-	set_reload_progress(progress, active, sweet_spot_start, sweet_spot_end)
 
 
 func _on_parry_landed(_position: Vector2, _direction: Vector2, _parried_target: Node) -> void:
@@ -844,7 +736,6 @@ func _on_parry_landed(_position: Vector2, _direction: Vector2, _parried_target: 
 func _on_active_reload_triggered(result: StringName) -> void:
 	if result == &"hit":
 		_is_reload_jammed = false
-		_flash_reload_track(COLOR_CYAN)
 		show_callout("OVERCHARGED!", COLOR_CYAN)
 	elif result == &"miss":
 		_is_reload_jammed = true

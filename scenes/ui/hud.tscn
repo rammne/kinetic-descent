@@ -43,14 +43,6 @@ border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0, 0.960784, 1, 1)
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_reload_track"]
-bg_color = Color(0.0862745, 0.109804, 0.156863, 0.94)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.188235, 0.247059, 0.341176, 0.9)
-
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ammo_panel"]
 content_margin_left = 16.0
 content_margin_top = 6.0
@@ -349,54 +341,6 @@ theme_override_font_sizes/font_size = 20
 text = "PERFECT PARRY!"
 horizontal_alignment = 1
 vertical_alignment = 1
-
-[node name="ReloadSlot" type="CenterContainer" parent="Root/BottomCenterCombat"]
-custom_minimum_size = Vector2(0, 14)
-layout_mode = 2
-mouse_filter = 2
-
-[node name="ReloadTrack" type="Panel" parent="Root/BottomCenterCombat/ReloadSlot"]
-modulate = Color(1, 1, 1, 0)
-custom_minimum_size = Vector2(220, 10)
-layout_mode = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_reload_track")
-
-[node name="SweetSpot" type="ColorRect" parent="Root/BottomCenterCombat/ReloadSlot/ReloadTrack"]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.38
-anchor_right = 0.56
-anchor_bottom = 1.0
-offset_top = 1.0
-offset_bottom = -1.0
-grow_vertical = 2
-mouse_filter = 2
-color = Color(0, 0.960784, 1, 0.55)
-
-[node name="ReloadFill" type="ColorRect" parent="Root/BottomCenterCombat/ReloadSlot/ReloadTrack"]
-visible = false
-layout_mode = 1
-anchors_preset = 9
-anchor_bottom = 1.0
-offset_left = 1.0
-offset_top = 1.0
-offset_right = -1.0
-offset_bottom = -1.0
-grow_vertical = 2
-mouse_filter = 2
-color = Color(1, 1, 1, 0.72)
-
-[node name="ReloadCursor" type="ColorRect" parent="Root/BottomCenterCombat/ReloadSlot/ReloadTrack"]
-layout_mode = 1
-anchors_preset = 9
-anchor_bottom = 1.0
-offset_left = -2.0
-offset_top = -3.0
-offset_right = 2.0
-offset_bottom = 3.0
-grow_vertical = 2
-mouse_filter = 2
 
 [node name="AmmoPanel" type="PanelContainer" parent="Root/BottomCenterCombat"]
 layout_mode = 2
