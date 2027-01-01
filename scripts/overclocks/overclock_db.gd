@@ -12,7 +12,7 @@ static func create_all() -> Array[OverclockResource]:
 		CryoVent.new(),
 		ChainArc.new(),
 		VolatileShells.new(),
-		BlinkStrike.new(),
+		ShockMark.new(),
 		KineticOverclock.new(),
 	]
 

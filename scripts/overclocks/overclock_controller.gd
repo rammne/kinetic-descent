@@ -11,7 +11,6 @@ func _ready() -> void:
 	EventBus.enemy_died.connect(_on_enemy_died)
 	EventBus.overclock_selected.connect(equip)
 	EventBus.run_started.connect(_on_run_started)
-	_player.dashed_through.connect(_on_dashed_through)
 	refresh_modifiers.call_deferred()
 
 
@@ -57,11 +56,6 @@ func _on_active_reload_triggered(result: StringName) -> void:
 func _on_enemy_died(enemy: Node, _archetype: StringName, position: Vector2, _base_points: int) -> void:
 	for mod: OverclockResource in _get_active():
 		mod.on_kill(_player, enemy, position, RunState.overdrive_multiplier)
-
-
-func _on_dashed_through(enemy: EnemyBase) -> void:
-	for mod: OverclockResource in _get_active():
-		mod.on_dash_through(_player, enemy)
 
 
 func _on_run_started(_run_seed: int, _is_daily: bool) -> void:

@@ -155,9 +155,9 @@ func _handle_player_projectile_hit(target: Node) -> void:
 
 		var hit_pos: Vector2 = global_position
 		var multiplier: float = enemy.get_hit_multiplier(direction)
-		if enemy.consume_blink_mark():
+		if enemy.consume_shock_mark():
 			# A marked target always takes the crit, even through frontal armor.
-			multiplier = maxf(multiplier, EnemyBase.BLINK_CRIT_MULTIPLIER)
+			multiplier = maxf(multiplier, EnemyBase.SHOCK_CRIT_MULTIPLIER)
 			JuiceManager.trigger_hitstop(30.0)
 		if multiplier <= 0.0:
 			_deflect_off_armor(hit_pos)

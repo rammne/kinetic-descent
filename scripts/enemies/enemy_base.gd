@@ -11,7 +11,7 @@ const SEPARATION_REFRESH: float = 0.1
 const SEPARATION_SPEED: float = 120.0
 const NAV_AGENT_RADIUS: float = 16.0
 const WAYPOINT_TOLERANCE: float = 5.0
-const BLINK_CRIT_MULTIPLIER: float = 2.5
+const SHOCK_CRIT_MULTIPLIER: float = 2.5
 ## How long an overcharged hit keeps an enemy primed for Volatile Shells.
 const OVERCHARGED_HIT_WINDOW: float = 1.5
 const FROZEN_TINT: Color = Color(0.45, 0.85, 1.6, 1.0)
@@ -39,7 +39,7 @@ var current_hp: float = 28.0
 var is_dead: bool = false
 var stun_timer: float = 0.0
 var knocked_timer: float = 0.0
-var blink_mark_timer: float = 0.0
+var shock_mark_timer: float = 0.0
 var freeze_timer: float = 0.0
 var overcharged_hit_timer: float = 0.0
 var spawn_grace_timer: float = 0.8
@@ -154,14 +154,14 @@ func apply_freeze(duration: float) -> void:
 	stun_timer = maxf(stun_timer, duration)
 
 
-func apply_blink_mark(duration: float) -> void:
-	blink_mark_timer = duration
+func apply_shock_mark(duration: float) -> void:
+	shock_mark_timer = duration
 
 
-## Spends the Blink-Strike mark. Returns whether there was one.
-func consume_blink_mark() -> bool:
-	var was_marked: bool = blink_mark_timer > 0.0
-	blink_mark_timer = 0.0
+## Spends the Shock Mark mark. Returns whether there was one.
+func consume_shock_mark() -> bool:
+	var was_marked: bool = shock_mark_timer > 0.0
+	shock_mark_timer = 0.0
 	return was_marked
 
 
@@ -218,10 +218,10 @@ func _physics_process(delta: float) -> void:
 	spawn_grace_timer = maxf(spawn_grace_timer - delta, 0.0)
 	stun_timer = maxf(stun_timer - delta, 0.0)
 	knocked_timer = maxf(knocked_timer - delta, 0.0)
-	blink_mark_timer = maxf(blink_mark_timer - delta, 0.0)
+	shock_mark_timer = maxf(shock_mark_timer - delta, 0.0)
 	freeze_timer = maxf(freeze_timer - delta, 0.0)
 	overcharged_hit_timer = maxf(overcharged_hit_timer - delta, 0.0)
-	modulate = FROZEN_TINT if freeze_timer > 0.0 else (MARKED_TINT if blink_mark_timer > 0.0 else Color.WHITE)
+	modulate = FROZEN_TINT if freeze_timer > 0.0 else (MARKED_TINT if shock_mark_timer > 0.0 else Color.WHITE)
 	_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, KNOCKBACK_DECEL * delta)
 	var steer: Vector2 = Vector2.ZERO
 	if stun_timer <= 0.0 and knocked_timer <= 0.0:

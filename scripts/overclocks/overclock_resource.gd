@@ -32,7 +32,3 @@ func on_active_reload(_player: Node, _position: Vector2) -> void:
 
 func on_kill(_player: Node, _enemy: Node, _position: Vector2, _overdrive_mult: float) -> void:
 	pass
-
-
-func on_dash_through(_player: Node, _enemy: Node) -> void:
-	pass
