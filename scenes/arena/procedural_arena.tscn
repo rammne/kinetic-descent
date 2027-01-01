@@ -1,0 +1,87 @@
+[gd_scene format=3 uid="uid://7ko5n3pk0sqi"]
+
+[ext_resource type="Script" uid="uid://8325rrp8eepk" path="res://scripts/arena/arena_generator.gd" id="1_qieok"]
+
+[sub_resource type="NavigationPolygon" id="NavigationPolygon_arena"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_horiz"]
+size = Vector2(1792, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_vert"]
+size = Vector2(64, 1024)
+
+[node name="ProceduralArena" type="Node2D" unique_id=1930309599]
+script = ExtResource("1_qieok")
+
+[node name="NavigationRegion2D" type="NavigationRegion2D" parent="." unique_id=1055174583]
+navigation_polygon = SubResource("NavigationPolygon_arena")
+
+[node name="PerimeterWalls" type="Node2D" parent="NavigationRegion2D" unique_id=60860772]
+
+[node name="WallTop" type="StaticBody2D" parent="NavigationRegion2D/PerimeterWalls" unique_id=810408977]
+position = Vector2(896, 32)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="NavigationRegion2D/PerimeterWalls/WallTop" unique_id=1354758082]
+shape = SubResource("RectangleShape2D_wall_horiz")
+
+[node name="Polygon2D" type="Polygon2D" parent="NavigationRegion2D/PerimeterWalls/WallTop" unique_id=578285616]
+color = Color(0.101961, 0.133333, 0.2, 1)
+polygon = PackedVector2Array(-896, -32, 896, -32, 896, 32, -896, 32)
+
+[node name="TrimLine" type="Line2D" parent="NavigationRegion2D/PerimeterWalls/WallTop" unique_id=631484856]
+points = PackedVector2Array(-832, 32, 832, 32)
+width = 2.0
+default_color = Color(0.168627, 0.219608, 0.321569, 1)
+
+[node name="WallBottom" type="StaticBody2D" parent="NavigationRegion2D/PerimeterWalls" unique_id=402243756]
+position = Vector2(896, 1120)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="NavigationRegion2D/PerimeterWalls/WallBottom" unique_id=483726270]
+shape = SubResource("RectangleShape2D_wall_horiz")
+
+[node name="Polygon2D" type="Polygon2D" parent="NavigationRegion2D/PerimeterWalls/WallBottom" unique_id=910914278]
+color = Color(0.101961, 0.133333, 0.2, 1)
+polygon = PackedVector2Array(-896, -32, 896, -32, 896, 32, -896, 32)
+
+[node name="TrimLine" type="Line2D" parent="NavigationRegion2D/PerimeterWalls/WallBottom" unique_id=1582760986]
+points = PackedVector2Array(-832, -32, 832, -32)
+width = 2.0
+default_color = Color(0.168627, 0.219608, 0.321569, 1)
+
+[node name="WallLeft" type="StaticBody2D" parent="NavigationRegion2D/PerimeterWalls" unique_id=213923490]
+position = Vector2(32, 576)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="NavigationRegion2D/PerimeterWalls/WallLeft" unique_id=1008014635]
+shape = SubResource("RectangleShape2D_wall_vert")
+
+[node name="Polygon2D" type="Polygon2D" parent="NavigationRegion2D/PerimeterWalls/WallLeft" unique_id=1207956596]
+color = Color(0.101961, 0.133333, 0.2, 1)
+polygon = PackedVector2Array(-32, -512, 32, -512, 32, 512, -32, 512)
+
+[node name="TrimLine" type="Line2D" parent="NavigationRegion2D/PerimeterWalls/WallLeft" unique_id=953231682]
+points = PackedVector2Array(32, -512, 32, 512)
+width = 2.0
+default_color = Color(0.168627, 0.219608, 0.321569, 1)
+
+[node name="WallRight" type="StaticBody2D" parent="NavigationRegion2D/PerimeterWalls" unique_id=1091661251]
+position = Vector2(1760, 576)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="NavigationRegion2D/PerimeterWalls/WallRight" unique_id=329583972]
+shape = SubResource("RectangleShape2D_wall_vert")
+
+[node name="Polygon2D" type="Polygon2D" parent="NavigationRegion2D/PerimeterWalls/WallRight" unique_id=272926935]
+color = Color(0.101961, 0.133333, 0.2, 1)
+polygon = PackedVector2Array(-32, -512, 32, -512, 32, 512, -32, 512)
+
+[node name="TrimLine" type="Line2D" parent="NavigationRegion2D/PerimeterWalls/WallRight" unique_id=1532630809]
+points = PackedVector2Array(-32, -512, -32, 512)
+width = 2.0
+default_color = Color(0.168627, 0.219608, 0.321569, 1)
+
+[node name="Covers" type="Node2D" parent="NavigationRegion2D" unique_id=1650798930]
+
+[node name="Hazards" type="Node2D" parent="NavigationRegion2D" unique_id=1918623282]
