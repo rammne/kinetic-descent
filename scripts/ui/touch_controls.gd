@@ -1,7 +1,8 @@
 class_name TouchControls
 extends CanvasLayer
 ## Mobile touch controls for Kinetic Descent (Issue #09). The left floating joystick moves
-## and turns the ship. The right thumb only acts: Attack, Shove-Parry, Dash and Reload, with desktop auto-hide and emulate_touch_from_mouse safety.
+## the ship. Attack fires while held and aims when dragged, so the ship can shoot one way while
+## moving another. Without a drag the ship faces where it moves. Shove-Parry, Dash, Reload and desktop auto-hide and emulate_touch_from_mouse safety.
 
 const PLAYER_GROUP: StringName = &"player"
 
@@ -15,6 +16,8 @@ const STICK_DEADZONE: float = 0.12
 const STICK_FULL_RANGE: float = 0.75
 
 const MOVE_STICK_RADIUS_BASE: float = 78.0
+## Share of the Attack radius a thumb must slide before it aims, so a plain press never turns.
+const ATTACK_AIM_DEADZONE: float = 0.22
 const ATTACK_RADIUS_BASE: float = 74.0
 const SHOVE_RADIUS_BASE: float = 56.0
 const DASH_RADIUS_BASE: float = 50.0
@@ -53,6 +56,9 @@ var _last_viewport_size: Vector2 = Vector2.ZERO
 # Multi-touch tracking
 var _move_touch_id: int = -1
 var _attack_touch_id: int = -1
+var _attack_origin: Vector2 = Vector2.ZERO
+## Where Attack is being dragged, or zero while it is only pressed.
+var _attack_aim: Vector2 = Vector2.ZERO
 var _button_touch_ids: Dictionary = {}
 
 # Left joystick state
@@ -289,6 +295,7 @@ func is_reload_pulsing() -> bool:
 func _release_all_inputs() -> void:
 	_move_touch_id = -1
 	_attack_touch_id = -1
+	_attack_aim = Vector2.ZERO
 	_button_touch_ids.clear()
 
 	_move_active = false
@@ -421,6 +428,8 @@ func _handle_screen_touch(event: InputEventScreenTouch) -> bool:
 	# Priority 3: anywhere else on the right half -> attack, so the thumb can land loosely
 	if _attack_touch_id == -1:
 		_attack_touch_id = event.index
+		_attack_origin = pos
+		_attack_aim = Vector2.ZERO
 		_set_attacking(true)
 		_tap_reload()
 		_request_redraw()
@@ -443,6 +452,11 @@ func _handle_screen_drag(event: InputEventScreenDrag) -> bool:
 		_request_redraw()
 		return true
 
+	if event.index == _attack_touch_id:
+		_update_attack_aim(event.position - _attack_origin)
+		_request_redraw()
+		return true
+
 	return false
 
 
@@ -462,7 +476,9 @@ func _handle_touch_release(finger_id: int) -> bool:
 
 	if finger_id == _attack_touch_id:
 		_attack_touch_id = -1
+		_attack_aim = Vector2.ZERO
 		_set_attacking(false)
+		_face_movement()
 		handled = true
 
 	var released_btns: Array[StringName] = []
@@ -514,9 +530,28 @@ func _update_move_stick() -> void:
 	var p: Node = _resolve_player()
 	if p != null and p.has_method("set_virtual_move_input"):
 		p.set_virtual_move_input(_move_output)
-	# The ship faces where the stick points, and keeps facing there after it is let go.
-	if p != null and _move_output != Vector2.ZERO and p.has_method("set_virtual_aim_direction"):
+	_face_movement()
+
+
+## The ship faces where it moves unless Attack is aiming it, and keeps its facing at rest.
+func _face_movement() -> void:
+	if _attack_aim != Vector2.ZERO or _move_output == Vector2.ZERO:
+		return
+	var p: Node = _resolve_player()
+	if p != null and p.has_method("set_virtual_aim_direction"):
 		p.set_virtual_aim_direction(_move_output)
+
+
+func _update_attack_aim(offset: Vector2) -> void:
+	# Past the deadzone once, the thumb stays in control until it lifts.
+	if _attack_aim == Vector2.ZERO and offset.length() < ATTACK_RADIUS_BASE * _ui_scale * ATTACK_AIM_DEADZONE:
+		return
+	if offset.length_squared() < 1.0:
+		return
+	_attack_aim = offset.limit_length(ATTACK_RADIUS_BASE * _ui_scale)
+	var p: Node = _resolve_player()
+	if p != null and p.has_method("set_virtual_aim_direction"):
+		p.set_virtual_aim_direction(_attack_aim)
 
 
 func _set_attacking(pressed: bool) -> void:
@@ -682,6 +717,14 @@ func _draw_attack_button() -> void:
 	var pressed: bool = is_virtual_firing()
 	var fill: Color = Color(COLOR_WARN, 0.5) if pressed else Color(COLOR_SLATE, 0.62)
 	_draw_action_button(center, radius, fill, COLOR_WHITE if pressed else COLOR_WARN, "ATTACK", COLOR_WHITE, 0.0, 1.0, 0.0)
+	if _attack_aim != Vector2.ZERO:
+		# A solid pointer on the rim, outside the thumb that covers the button.
+		var c: Control = _draw_overlay
+		var dir: Vector2 = _attack_aim.normalized()
+		var tip: Vector2 = center + dir * (radius + 30.0 * _ui_scale)
+		var base: Vector2 = center + dir * (radius + 5.0 * _ui_scale)
+		var side: Vector2 = dir.orthogonal() * 20.0 * _ui_scale
+		c.draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), COLOR_WHITE)
 
 
 func _draw_shove_button() -> void:
