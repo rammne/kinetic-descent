@@ -10,8 +10,10 @@ enum ReloadState {
 }
 
 const WEAPON_RNG_SALT: int = 0x5EED42
+## Attack clicks this early in a reload are leftovers from tap-firing, not an attempt.
+const ATTACK_RELOAD_GRACE: float = 0.25
 const ARC_OFFSET: Vector2 = Vector2(0.0, -30.0)
-const ARC_RADIUS: float = 20.0
+const ARC_RADIUS: float = 24.0
 const ARC_START_ANGLE: float = -PI * 0.85
 const ARC_END_ANGLE: float = -PI * 0.15
 const ARC_SEGMENTS: int = 24
@@ -91,7 +93,9 @@ class ActiveReloadArc extends Node2D:
 
 			var ss_a0: float = lerpf(ARC_START_ANGLE, ARC_END_ANGLE, clampf(ss_start_norm, 0.0, 1.0))
 			var ss_a1: float = lerpf(ARC_START_ANGLE, ARC_END_ANGLE, clampf(ss_end_norm, 0.0, 1.0))
-			draw_arc(Vector2.ZERO, ARC_RADIUS, ss_a0, ss_a1, maxi(int(ARC_SEGMENTS * 0.5), 6), ARC_SWEET_SPOT_COLOR, 5.5, true)
+			# The window swells and turns white while a press would land.
+			var is_live: bool = not jammed and progress >= ss_start_norm and progress <= ss_end_norm
+			draw_arc(Vector2.ZERO, ARC_RADIUS, ss_a0, ss_a1, maxi(int(ARC_SEGMENTS * 0.5), 6), Color.WHITE if is_live else ARC_SWEET_SPOT_COLOR, 11.0 if is_live else 6.0, true)
 
 			var clamped_prog: float = clampf(progress, 0.0, 1.0)
 			var prog_angle: float = lerpf(ARC_START_ANGLE, ARC_END_ANGLE, clamped_prog)
@@ -360,6 +364,12 @@ func try_fire() -> bool:
 		_start_reload()
 
 	return true
+
+
+## The attack button doubles as the Active Reload button while a reload is running.
+func request_attack_reload() -> void:
+	if _reload_state == ReloadState.RELOADING and _reload_elapsed >= ATTACK_RELOAD_GRACE:
+		request_reload()
 
 
 func request_reload() -> void:

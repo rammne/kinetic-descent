@@ -60,7 +60,7 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 | **Aim & Shoot** | Right virtual joystick (auto-fires past 40% drag; tap-aim optional) | Mouse cursor + `LMB` | Precision 360° aiming & firing |
 | **Shove-Parry** | Large primary right-thumb button (bottom-right) | `RMB` or `E` | Frontal knockback cone + 150ms Parry window |
 | **Dash** | Secondary right-thumb button (above-left of Shove) | `Space` or `Shift` | Directional burst along move vector with i-frames |
-| **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading) | `R` | Triggers reload / hits Active Reload sweet-spot |
+| **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading) | `R` (start) · `R` or `LMB` (sweet-spot) | Triggers reload / hits Active Reload sweet-spot |
 
 ### Mobile Input Forgiveness (Skill-Friendly, Never Frustrating)
 - **Input Buffering (100ms)**: Pressing Dash or Shove-Parry slightly before cooldown finishes executes immediately on frame 0.
@@ -90,6 +90,7 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 ### 4.3 Active Reload
 - Triggered automatically on empty mag or manually via Reload button.
 - A crisp **diegetic arc** sweeps above the player over `1.1s`.
+- **Attack button**: A fresh attack click during a reload counts as the sweet-spot press. Clicks in the first `0.25s` are ignored so tap-firing the last round never jams the gun.
 - **Sweet-Spot Window (`0.42s – 0.62s`)**:
   - **Hit**: Instant reload completion + **Overcharged Rounds (`3.0s`)** → `+35%` fire rate, `+1` pierce, cyan tracer trails, crisp metallic chime.
   - **Miss (Early/Late)**: Brief `0.45s` jam stall with dull clunk sound (pure risk-reward).

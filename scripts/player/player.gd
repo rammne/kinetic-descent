@@ -152,6 +152,8 @@ func _physics_process(delta: float) -> void:
 		weapon.set_firing(Input.is_action_pressed("fire") or _virtual_fire_pressed)
 		if Input.is_action_just_pressed("reload"):
 			weapon.request_reload()
+		elif Input.is_action_just_pressed("fire"):
+			weapon.request_attack_reload()
 
 	var move_input: Vector2 = _get_move_input()
 
