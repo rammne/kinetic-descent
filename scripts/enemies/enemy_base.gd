@@ -12,6 +12,8 @@ const WAYPOINT_TOLERANCE: float = 5.0
 const BLINK_CRIT_MULTIPLIER: float = 2.5
 const FROZEN_TINT: Color = Color(0.45, 0.85, 1.6, 1.0)
 const MARKED_TINT: Color = Color(1.7, 1.7, 1.7, 1.0)
+# Half of the 1280x720 view minus a margin, so a Special is fully visible before it attacks.
+const VIEW_HALF_EXTENTS: Vector2 = Vector2(600.0, 325.0)
 const STALL_SPEED_RATIO: float = 0.3
 const DETOUR_DURATION: float = 0.6
 
@@ -131,6 +133,11 @@ func die() -> void:
 
 func _compute_move_velocity(_delta: float) -> Vector2:
 	return Vector2.ZERO
+
+func is_in_player_view(player_position: Vector2) -> bool:
+	var offset: Vector2 = (global_position - player_position).abs()
+	return offset.x <= VIEW_HALF_EXTENTS.x and offset.y <= VIEW_HALF_EXTENTS.y
+
 
 func has_line_of_sight(target_position: Vector2) -> bool:
 	var query := PhysicsRayQueryParameters2D.create(global_position, target_position, SIGHT_MASK)

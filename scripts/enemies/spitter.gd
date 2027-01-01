@@ -69,6 +69,7 @@ func _can_start_charge(player_position: Vector2) -> bool:
 	return (
 		spawn_grace_timer <= 0.0
 		and global_position.distance_to(player_position) <= MAX_RANGE
+		and is_in_player_view(player_position)
 		and has_line_of_sight(player_position)
 	)
 
@@ -101,7 +102,7 @@ func _compute_move_velocity(delta: float) -> Vector2:
 		return Vector2.ZERO
 	var dist: float = global_position.distance_to(player.global_position)
 	var toward: Vector2 = _steer_toward(player.global_position, delta)
-	if dist > MAX_RANGE or not _sees_target:
+	if dist > MAX_RANGE or not _sees_target or not is_in_player_view(player.global_position):
 		return toward * move_speed
 	if dist < MIN_RANGE:
 		return -toward * move_speed
