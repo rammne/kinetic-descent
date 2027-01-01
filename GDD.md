@@ -58,13 +58,14 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 |---|---|---|---|
 | **Move** | Left floating virtual joystick | `W A S D` | 360° movement; deadzone 12%, full speed at 75% radius |
 | **Aim & Shoot** | Right virtual joystick (auto-fires past 40% drag; tap-aim optional) | Mouse cursor + `LMB` | Precision 360° aiming & firing |
-| **Shove-Parry** | Large primary right-thumb button (bottom-right) | `RMB` or `E` | Frontal knockback cone + 150ms Parry window |
+| **Shove-Parry** | Large primary right-thumb button (bottom-right) | `RMB` or `E` | Knockback all around the ship + 150ms Parry window |
 | **Dash** | Secondary right-thumb button (above-left of Shove) | `Space` or `Shift` | Directional burst along move vector with i-frames |
 | **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading), or tap with the aiming thumb in the sweet spot | `R` (start) · `R` or `LMB` (sweet-spot) | Triggers reload / hits Active Reload sweet-spot |
 
 ### Mobile Input Forgiveness (Skill-Friendly, Never Frustrating)
 - **Input Buffering (100ms)**: Pressing Dash or Shove-Parry slightly before cooldown finishes executes immediately on frame 0.
-- **Parry Leniency**: Shove cone is generous (`110°` arc, `85px` radius) and prioritizes parrying enemy projectiles/lunges over normal knockback.
+- **Parry Leniency**: The shove reaches all around the ship (`85px` radius), so nobody has to turn first, and prioritizes parrying enemy projectiles/lunges over normal knockback. Parried things fly along the aim, or straight back if they came from elsewhere.
+- **Clear View**: On touch the camera ignores the arena walls and zooms in `1.2x`, so the ship stays centered between the thumbs.
 - **Aim Assist (Subtle, Toggleable)**: Light magnetic snapping (`±6°`) toward enemy centers only on touch input; disabled for mouse.
 
 ---
