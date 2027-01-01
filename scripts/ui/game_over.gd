@@ -36,7 +36,7 @@ func _on_run_ended(summary: Dictionary) -> void:
 	visible = true
 
 
-## Enter retries. RETRY is deliberately not focused: Space is also Dash, and a player
+## Enter retries. RETRY is deliberately not focused: Space is also Dodge, and a player
 ## still mashing it when they die would skip their own results.
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey

@@ -1,6 +1,6 @@
 class_name Player
 extends CharacterBody2D
-## Player movement, Dash i-frames, Shove-Parry cone (#05), and Pulse Carbine /
+## Player movement, the dodge with its i-frames (#05), and Pulse Carbine /
 ## OverdriveSystem integration (#06).
 
 ## Emitted once per enemy per dash, as the player passes through it.
@@ -12,12 +12,8 @@ const WeaponPulseCarbineScript = preload("res://scripts/combat/weapon_pulse_carb
 const OverdriveSystemScript = preload("res://scripts/combat/overdrive_system.gd")
 
 const LAYER_WORLD: int = 1
-const LAYER_ENEMIES: int = 4
-const LAYER_ENEMY_PROJECTILES: int = 16
 const LAYER_DESTRUCTIBLE: int = 32
 const DASH_COLLISION_MASK: int = LAYER_WORLD | LAYER_DESTRUCTIBLE
-const SHOVE_QUERY_MASK: int = LAYER_ENEMIES | LAYER_ENEMY_PROJECTILES | LAYER_DESTRUCTIBLE
-const SHOVE_MAX_RESULTS: int = 64
 
 const OVERDRIVE_SPEED_BONUS: Array[float] = [0.0, 0.04, 0.08, 0.12, 0.15]
 
@@ -25,15 +21,7 @@ const DASH_AFTERIMAGE_INTERVAL: float = 0.04
 const DASH_AFTERIMAGE_LIFETIME: float = 0.18
 const DASH_AFTERIMAGE_COLOR: Color = Color(0.0, 0.960784, 1.0, 0.55)
 
-const SHOVE_DISTANCE: float = 140.0
-const SHOVE_STAGGER_DAMAGE: float = 5.0
-const PARRY_PROJECTILE_SPEED_MULT: float = 1.8
-const PARRY_PROJECTILE_DAMAGE_MULT: float = 3.0
-const PARRY_AMMO_REFILL_RATIO: float = 0.25
-const PARRY_OVERDRIVE_BONUS: float = 0.75
 
-const BODY_POSE_DURATION: float = 0.24
-const SHOVE_LUNGE_PIXELS: float = 11.0
 const RECOIL_PIXELS: float = 4.0
 const RECOIL_RECOVERY: float = 14.0
 
@@ -47,13 +35,6 @@ const RECOIL_RECOVERY: float = 14.0
 @export var dash_duration: float = 0.16
 @export var dash_iframes: float = 0.18
 @export var dash_cooldown: float = 0.9
-
-@export_group("Shove-Parry")
-@export var shove_cooldown: float = 0.85
-@export var parry_refund_cooldown: float = 0.25
-@export var parry_window: float = 0.15
-@export var shove_arc_degrees: float = 110.0
-@export var shove_radius: float = 85.0
 
 @export_group("Input Forgiveness")
 @export var input_buffer_window: float = 0.1
@@ -84,20 +65,9 @@ var _dash_cooldown_timer: float = 0.0
 var _dash_afterimage_timer: float = 0.0
 var _dash_hit_ids: Dictionary = {}
 
-var _shove_cooldown_timer: float = 0.0
-var _parry_window_timer: float = 0.0
-var _active_shove_direction: Vector2 = Vector2.RIGHT
-var _parry_landed_this_shove: bool = false
-var _shove_hit_ids: Dictionary = {}
-
 var _dash_buffer_timer: float = 0.0
 var _buffered_dash_direction: Vector2 = Vector2.ZERO
-var _shove_buffer_timer: float = 0.0
 
-var _shove_query_shape: CircleShape2D = CircleShape2D.new()
-var _shove_query_params: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
-var _lunge_timer: float = 0.0
-var _lunge_strength: float = 0.0
 var _recoil: float = 0.0
 
 @onready var weapon: WeaponPulseCarbineScript = get_node_or_null("WeaponPulseCarbine") as WeaponPulseCarbineScript
@@ -105,7 +75,6 @@ var _recoil: float = 0.0
 @onready var _muzzle: Node2D = get_node_or_null("Muzzle") as Node2D
 @onready var _body_polygon: Polygon2D = get_node_or_null("BodyPolygon") as Polygon2D
 @onready var _accent_polygon: Polygon2D = get_node_or_null("AccentPolygon") as Polygon2D
-@onready var _shove_smear: ShoveSmear = get_node_or_null("ShoveSmear") as ShoveSmear
 
 
 func _ready() -> void:
@@ -113,13 +82,6 @@ func _ready() -> void:
 	current_hp = max_hp
 	_base_collision_layer = collision_layer
 	_base_collision_mask = collision_mask
-
-	_shove_query_shape.radius = shove_radius
-	_shove_query_params.shape = _shove_query_shape
-	_shove_query_params.collision_mask = SHOVE_QUERY_MASK
-	_shove_query_params.collide_with_bodies = true
-	_shove_query_params.collide_with_areas = true
-	_shove_query_params.exclude = [get_rid()]
 
 	if not EventBus.overdrive_changed.is_connected(_on_overdrive_changed):
 		EventBus.overdrive_changed.connect(_on_overdrive_changed)
@@ -159,9 +121,6 @@ func _physics_process(delta: float) -> void:
 		var dash_dir: Vector2 = move_input if move_input.length_squared() > 0.0001 else aim_direction
 		perform_dash(dash_dir)
 
-	if Input.is_action_just_pressed("shove_parry"):
-		perform_shove_parry(aim_direction)
-
 	_consume_buffered_inputs(delta)
 
 	if _is_dashing:
@@ -184,11 +143,6 @@ func _physics_process(delta: float) -> void:
 	if _is_dashing and _dash_timer <= 0.0:
 		_end_dash()
 
-	if _parry_window_timer > 0.0:
-		_evaluate_shove_parry_cone(false)
-		_parry_window_timer = maxf(_parry_window_timer - delta, 0.0)
-
-	_lunge_timer = maxf(_lunge_timer - delta, 0.0)
 	_recoil = move_toward(_recoil, 0.0, RECOIL_RECOVERY * delta)
 	_pose_body()
 
@@ -197,26 +151,18 @@ func _update_timers(delta: float) -> void:
 	if _dash_cooldown_timer > 0.0:
 		_dash_cooldown_timer = maxf(_dash_cooldown_timer - delta, 0.0)
 
-	if _shove_cooldown_timer > 0.0:
-		_shove_cooldown_timer = maxf(_shove_cooldown_timer - delta, 0.0)
-
 	if _iframe_timer > 0.0:
 		_iframe_timer = maxf(_iframe_timer - delta, 0.0)
 	_invulnerable = _iframe_timer > 0.0
 
 
-## Fires a Dash/Shove that was pressed up to `input_buffer_window` early (GDD §3).
+## Fires a dodge that was pressed up to `input_buffer_window` early (GDD §3).
 ## Runs after cooldowns tick, so the action lands on the first frame it is legal.
 func _consume_buffered_inputs(delta: float) -> void:
 	if _dash_buffer_timer > 0.0:
 		if can_dash():
 			perform_dash(_buffered_dash_direction)
 		_dash_buffer_timer = maxf(_dash_buffer_timer - delta, 0.0)
-
-	if _shove_buffer_timer > 0.0:
-		if _shove_cooldown_timer <= 0.0:
-			perform_shove_parry(aim_direction)
-		_shove_buffer_timer = maxf(_shove_buffer_timer - delta, 0.0)
 
 
 func _get_move_input() -> Vector2:
@@ -297,7 +243,6 @@ func take_damage(amount: float, source_position: Vector2 = Vector2.ZERO) -> void
 		set_overdrive(overdrive_multiplier - 1.0)
 	if current_hp <= 0.0:
 		is_dead = true
-		_parry_window_timer = 0.0
 		_iframe_timer = 0.0
 		_invulnerable = false
 		if _is_dashing:
@@ -386,10 +331,6 @@ func _spawn_dash_afterimage() -> void:
 	tween.tween_callback(ghost.queue_free)
 
 
-func reset_dash_cooldown() -> void:
-	_dash_cooldown_timer = 0.0
-
-
 func can_dash() -> bool:
 	return not is_dead and not _is_dashing and _dash_cooldown_timer <= 0.0
 
@@ -402,194 +343,16 @@ func get_dash_cooldown_remaining() -> float:
 	return _dash_cooldown_timer
 
 
-func perform_shove_parry(direction: Vector2) -> void:
-	if is_dead:
-		return
-	if _shove_cooldown_timer > 0.0:
-		_shove_buffer_timer = input_buffer_window
-		return
-	_shove_buffer_timer = 0.0
-
-	var resolved_dir: Vector2 = direction
-	if resolved_dir.length_squared() <= 0.0001:
-		resolved_dir = aim_direction
-	if resolved_dir.length_squared() <= 0.0001:
-		resolved_dir = Vector2.RIGHT
-	else:
-		resolved_dir = resolved_dir.normalized()
-
-	_active_shove_direction = resolved_dir
-	_shove_cooldown_timer = shove_cooldown
-	_parry_window_timer = parry_window
-	_parry_landed_this_shove = false
-	_shove_hit_ids.clear()
-
-	EventBus.shove_triggered.emit(global_position, _active_shove_direction)
-	_play_shove_visuals(false)
-	_evaluate_shove_parry_cone(true)
-
-
-func _evaluate_shove_parry_cone(allow_normal_shove: bool) -> void:
-	if not is_inside_tree():
-		return
-	var world_2d: World2D = get_world_2d()
-	if world_2d == null:
-		return
-
-	_shove_query_shape.radius = shove_radius
-	_shove_query_params.transform = Transform2D(0.0, global_position)
-	_shove_query_params.collision_mask = SHOVE_QUERY_MASK
-	_shove_query_params.exclude = [get_rid()]
-
-	var results: Array[Dictionary] = world_2d.direct_space_state.intersect_shape(
-		_shove_query_params,
-		SHOVE_MAX_RESULTS
-	)
-	if results.is_empty():
-		return
-
-	var half_angle_rad: float = deg_to_rad(shove_arc_degrees * 0.5)
-	var cos_half_angle: float = cos(half_angle_rad)
-
-	var candidates: Array[Dictionary] = []
-	for result in results:
-		var target: Node = result.get("collider") as Node
-		if target == null or target == self or not is_instance_valid(target):
-			continue
-		if not (target is Node2D):
-			continue
-
-		var target_id: int = target.get_instance_id()
-		if _shove_hit_ids.has(target_id):
-			continue
-
-		var target_node := target as Node2D
-		var to_target: Vector2 = target_node.global_position - global_position
-		var push_dir: Vector2 = _active_shove_direction
-		if to_target.length_squared() > 0.0001:
-			push_dir = to_target.normalized()
-			if _active_shove_direction.dot(push_dir) < cos_half_angle:
-				continue
-
-		candidates.append({
-			"target": target,
-			"id": target_id,
-			"push_dir": push_dir,
-		})
-
-	if candidates.is_empty():
-		return
-
-	# Pass 1: Parryable melee enemies and enemy projectiles always take priority
-	# before any normal shove (e.g. HazardNode.on_shoved -> synchronous detonate()).
-	if _parry_window_timer > 0.0:
-		for candidate in candidates:
-			var target: Node = candidate["target"] as Node
-			if not is_instance_valid(target):
-				continue
-			var target_id: int = candidate["id"] as int
-			if _shove_hit_ids.has(target_id):
-				continue
-
-			if target.has_method("is_parryable") and target.is_parryable():
-				_shove_hit_ids[target_id] = true
-				if target.has_method("on_parried"):
-					target.on_parried(_active_shove_direction)
-				if not _parry_landed_this_shove:
-					_parry_landed_this_shove = true
-					notify_parry_landed(target, _active_shove_direction)
-				continue
-
-			if target is Projectile and target.is_parryable and target.faction == Projectile.OwnerFaction.ENEMY:
-				_shove_hit_ids[target_id] = true
-				target.reflect(
-					_active_shove_direction,
-					PARRY_PROJECTILE_SPEED_MULT,
-					PARRY_PROJECTILE_DAMAGE_MULT
-				)
-				if not _parry_landed_this_shove:
-					_parry_landed_this_shove = true
-					notify_parry_landed(target, _active_shove_direction)
-
-	# Pass 2: Normal shove on trigger frame for remaining non-parryable targets.
-	if not allow_normal_shove:
-		return
-
-	var shoved: Array[EnemyBase] = []
-	# Launch speed that decelerates to a stop after exactly SHOVE_DISTANCE.
-	var shove_speed: float = sqrt(2.0 * EnemyBase.KNOCKBACK_DECEL * SHOVE_DISTANCE)
-	for candidate in candidates:
-		var target: Node = candidate["target"] as Node
-		if not is_instance_valid(target):
-			continue
-		var target_id: int = candidate["id"] as int
-		if _shove_hit_ids.has(target_id):
-			continue
-		var push_dir: Vector2 = candidate["push_dir"] as Vector2
-
-		if target is EnemyBase:
-			if target.is_dead:
-				continue
-			_shove_hit_ids[target_id] = true
-			target.apply_knockback(push_dir * shove_speed, SHOVE_STAGGER_DAMAGE)
-			shoved.append(target)
-		elif target.has_method("on_shoved"):
-			_shove_hit_ids[target_id] = true
-			target.on_shoved(push_dir)
-		elif target.is_in_group(&"destructible") and target.has_method("take_damage"):
-			_shove_hit_ids[target_id] = true
-			target.take_damage(SHOVE_STAGGER_DAMAGE, push_dir, false)
-
-	if not shoved.is_empty():
-		JuiceManager.trigger_shove_impact(global_position, _active_shove_direction, shoved)
-
-
-func notify_parry_landed(parried_target: Node, direction: Vector2) -> void:
-	var dir: Vector2 = direction.normalized() if direction.length_squared() > 0.0001 else _active_shove_direction
-	EventBus.parry_landed.emit(global_position, dir, parried_target)
-	reset_dash_cooldown()
-	_shove_cooldown_timer = minf(_shove_cooldown_timer, parry_refund_cooldown)
-	if weapon != null:
-		weapon.refill_ammo_ratio(PARRY_AMMO_REFILL_RATIO)
-	else:
-		_current_ammo = mini(_current_ammo + ceili(float(_max_ammo) * PARRY_AMMO_REFILL_RATIO), _max_ammo)
-		EventBus.ammo_changed.emit(_current_ammo, _max_ammo, false)
-	if overdrive_system == null:
-		set_overdrive(overdrive_multiplier + PARRY_OVERDRIVE_BONUS)
-	_active_shove_direction = dir
-	_play_shove_visuals(true)
-
-
-func get_shove_cooldown_remaining() -> float:
-	return _shove_cooldown_timer
-
-
-func is_parry_window_active() -> bool:
-	return _parry_window_timer > 0.0
-
-
-func _play_shove_visuals(is_parry: bool) -> void:
-	_lunge_strength = 1.5 if is_parry else 1.0
-	_lunge_timer = BODY_POSE_DURATION
-	_pose_body()
-	if _shove_smear != null:
-		_shove_smear.play(_active_shove_direction, shove_radius, shove_arc_degrees, is_parry)
-
-
 func _on_weapon_fired() -> void:
 	_recoil = 1.0
 
 
-## Throws the ship's visual into a shove and kicks it back on each shot. The body never moves.
+## Kicks the ship's visual back on each shot. The body never moves.
 func _pose_body() -> void:
-	var t: float = 1.0 - _lunge_timer / BODY_POSE_DURATION
-	var lunge: float = _lunge_strength * cos(t * PI * 1.5) * (1.0 - t)
-	var offset := Vector2(SHOVE_LUNGE_PIXELS * lunge - RECOIL_PIXELS * _recoil, 0.0)
-	var stretch := Vector2(1.0 + 0.4 * lunge - 0.12 * _recoil, 1.0 - 0.25 * lunge + 0.1 * _recoil)
 	for part: Polygon2D in [_body_polygon, _accent_polygon]:
 		if part != null:
-			part.position = offset
-			part.scale = stretch
+			part.position = Vector2(-RECOIL_PIXELS * _recoil, 0.0)
+			part.scale = Vector2(1.0 - 0.12 * _recoil, 1.0 + 0.1 * _recoil)
 
 
 func trigger_active_reload(result: StringName) -> void:
@@ -619,10 +382,7 @@ func _on_run_started(_run_seed: int, _is_daily: bool) -> void:
 	visible = true
 	velocity = Vector2.ZERO
 	_dash_cooldown_timer = 0.0
-	_shove_cooldown_timer = 0.0
 	_dash_buffer_timer = 0.0
-	_shove_buffer_timer = 0.0
-	_parry_window_timer = 0.0
 	_iframe_timer = 0.0
 	_invulnerable = false
 
