@@ -54,6 +54,9 @@ const SPAWN_STAGGER: float = 0.07
 @export var horde_pack_min: int = 6
 @export var horde_pack_max: int = 12
 @export var special_chance: float = 0.45
+@export var crescendo_interval: float = 2.0
+## Share of the floor's threat budget regained per second while an objective is active.
+@export var crescendo_regen: float = 0.07
 
 @export_group("Enemy Scenes")
 @export var enemy_scenes: Dictionary[StringName, PackedScene] = {
@@ -89,6 +92,8 @@ func _ready() -> void:
 	EventBus.player_died.connect(stop)
 	EventBus.floor_descended.connect(_on_floor_descended)
 	EventBus.run_started.connect(_on_run_started)
+	EventBus.objective_activated.connect(_on_objective_activated)
+	EventBus.objective_completed.connect(_on_objective_completed)
 
 
 func configure_for_floor(arena_data: ArenaData, new_floor_index: int, rng: RandomNumberGenerator) -> void:
@@ -185,7 +190,7 @@ func set_state(new_state: PacingState) -> void:
 	match new_state:
 		PacingState.BUILD_UP:
 			_wave_timer = trickle_interval * 0.5
-		PacingState.PEAK_HORDE:
+		PacingState.PEAK_HORDE, PacingState.CRESCENDO:
 			_budget_remaining = threat_budget
 		PacingState.RELAX:
 			_spawn_queue.clear()
@@ -216,6 +221,12 @@ func _update_pacing(delta: float) -> void:
 		PacingState.RELAX:
 			if _state_timer >= relax_duration:
 				set_state(PacingState.BUILD_UP)
+		PacingState.CRESCENDO:
+			# The surge ignores stress and only ends when the objective is cleared.
+			_budget_remaining = minf(_budget_remaining + threat_budget * crescendo_regen * delta, threat_budget)
+			if _wave_timer <= 0.0:
+				_wave_timer = crescendo_interval
+				_spend_horde_budget()
 
 
 func _spend_horde_budget() -> void:
@@ -373,6 +384,16 @@ func _on_enemy_died(_enemy: Node, _archetype: StringName, _position: Vector2, _b
 
 func _on_player_damaged(amount: float, _current_hp: float, _max_hp: float, _source: Vector2) -> void:
 	telemetry.record_damage(amount)
+
+
+func _on_objective_activated(_type: StringName, _position: Vector2) -> void:
+	if _active:
+		enter_crescendo()
+
+
+func _on_objective_completed(_type: StringName) -> void:
+	if _active and current_state == PacingState.CRESCENDO:
+		set_state(PacingState.RELAX)
 
 
 func _on_floor_descended(_new_floor: int) -> void:
