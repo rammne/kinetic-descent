@@ -79,27 +79,73 @@ func test_overcharged_shots_prime_volatile_shells() -> void:
 		check_eq(enemy.overcharged_hit_timer > 0.0, overcharged, "only an overcharged hit primes (%s)" % overcharged)
 
 
-func test_cryo_vent() -> void:
+func test_starburst() -> void:
 	spawn_player()
-	var near := _frozen_enemy(SWARMER, Vector2(100, 0))
-	var neighbor := _frozen_enemy(SWARMER, Vector2(180, 0))
-	var far := _frozen_enemy(SWARMER, Vector2(400, 0))
+	var ring: Array[EnemyBase] = []
+	for i: int in 4:
+		ring.append(_frozen_enemy(SWARMER, Vector2.from_angle(TAU * float(i) / 4.0) * 200.0))
+	var behind := _frozen_enemy(SWARMER, Vector2(300, 0))
 	await wait_physics(2)
-	_equip([CryoVent.new()])
+	_equip([Starburst.new()])
 	EventBus.active_reload_triggered.emit(&"miss")
-	check_near(near.freeze_timer, 0.0, "a miss does nothing")
+	await wait_physics(2)
+	check_eq(get_tree().get_node_count_in_group(Projectile.GROUP_NAME), 0, "a miss does nothing")
 	EventBus.active_reload_triggered.emit(&"hit")
-	check(near.freeze_timer > 2.0 and near.stun_timer > 2.0, "near enemy frozen")
-	check_near(neighbor.freeze_timer, 0.0, "enemy outside 170px untouched")
-	var shot := spawn("res://scenes/combat/projectile.tscn", Vector2(40, 0)) as Projectile
-	shot.initialize(Vector2.RIGHT, Projectile.OwnerFaction.PLAYER, 950.0, 20.0)
-	await wait_seconds(0.15)
-	check_near(near.current_hp, 250.0, "shots deal 50% more to a frozen enemy")
-	near.take_damage(9999.0)
-	await wait_seconds(0.15)
-	check_near(neighbor.current_hp, 268.0, "shatter deals 12 to neighbors")
-	check(neighbor.freeze_timer > 0.0, "and freezes them, so the chain can go on")
-	check_near(far.freeze_timer, 0.0, "but not enemies out of reach")
+	await wait_physics(2)
+	check_eq(get_tree().get_node_count_in_group(Projectile.GROUP_NAME), 16, "a landed reload fires 16 shots")
+	await wait_seconds(0.5)
+	for enemy: EnemyBase in ring:
+		check_near(enemy.current_hp, 257.5, "every direction is covered")
+	check_near(behind.current_hp, 257.5, "and shots pierce to the one behind")
+
+
+func test_wrecking_ball_plows_and_bounces() -> void:
+	spawn_player(Vector2(250, 0))
+	var wall := StaticBody2D.new()
+	wall.collision_layer = 1
+	var box := CollisionShape2D.new()
+	box.shape = RectangleShape2D.new()
+	(box.shape as RectangleShape2D).size = Vector2(40, 2000)
+	wall.add_child(box)
+	wall.position = Vector2(520, 0)
+	add_child(wall)
+	var row: Array[EnemyBase] = []
+	for i: int in 4:
+		row.append(_frozen_enemy(SWARMER, Vector2(100 + i * 90, 0)))
+	await wait_physics(2)
+	_equip([WreckingBall.new()])
+	for i: int in 19:
+		EventBus.enemy_died.emit(null, &"swarmer", Vector2.ZERO, 5)
+	await wait_physics(2)
+	check_eq(get_tree().get_node_count_in_group(SpikedBall.GROUP_NAME), 0, "nothing before the 20th kill")
+	EventBus.enemy_died.emit(null, &"swarmer", Vector2.ZERO, 5)
+	await wait_physics(2)
+	var ball := get_tree().get_first_node_in_group(SpikedBall.GROUP_NAME) as SpikedBall
+	check(ball != null, "the 20th launches a ball")
+	if ball == null:
+		return
+	var farthest: float = 0.0
+	var elapsed: float = 0.0
+	while is_instance_valid(ball) and elapsed < SpikedBall.LIFETIME + 0.5:
+		farthest = maxf(farthest, ball.global_position.x)
+		await wait_physics()
+		elapsed += get_physics_process_delta_time()
+	for enemy: EnemyBase in row:
+		check(enemy.current_hp <= 230.0, "it plows through the whole row")
+	check(farthest < 520.0, "and never leaves through the wall (got %.0f)" % farthest)
+	check(not is_instance_valid(ball), "then it breaks apart")
+
+
+func test_ball_kills_do_not_launch_more_balls() -> void:
+	spawn_player(Vector2(-100, 0))
+	_equip([WreckingBall.new()])
+	var mod: WreckingBall = RunState.active_overclocks[0]
+	_frozen_enemy(SWARMER, Vector2(60, 0), 1.0)
+	await wait_physics(2)
+	mod._launch(get_tree().get_first_node_in_group(&"player") as Player, Vector2.ZERO)
+	await wait_seconds(0.5)
+	check_eq(get_tree().get_node_count_in_group(EnemyBase.GROUP_NAME), 0, "the ball kills")
+	check_eq(mod._kills, 0, "but its own kills do not charge the next one")
 
 
 func test_chain_arc() -> void:
@@ -197,20 +243,24 @@ func test_chain_arc_fusions() -> void:
 	check(target.wired_timer > 0.0, "Power Grid: the arc wires")
 
 
-func test_hailstorm_and_solar_well() -> void:
-	spawn_player()
-	var crowd: Array[EnemyBase] = [_frozen_enemy(SWARMER, Vector2(190, 0)), _frozen_enemy(SWARMER, Vector2(200, 30))]
+func test_sunburst_and_storm_ball() -> void:
+	var player := spawn_player()
+	var near := _frozen_enemy(SWARMER, Vector2(150, 0))
 	await wait_physics(2)
-	_equip([CryoVent.new(), Thunderclap.new(), Singularity.new(), Wildfire.new()])
-	for i: int in 20:
-		EventBus.enemy_died.emit(null, &"swarmer", Vector2.ZERO, 10)
+	_equip([Starburst.new()])
+	EventBus.active_reload_triggered.emit(&"hit")
 	await wait_seconds(0.3)
-	check(crowd[0].freeze_timer > 0.0, "Hailstorm: lightning freezes")
-	check_near(crowd[0].burn_timer, 0.0, "not burning yet")
-	for i: int in 5:
-		EventBus.active_reload_triggered.emit(&"hit")
-	await wait_seconds(0.8)
-	check(crowd[0].burn_timer > 0.0 and crowd[1].burn_timer > 0.0, "Solar Well: the burst ignites")
+	check_near(near.burn_timer, 0.0, "Starburst alone does not burn")
+	_equip([Wildfire.new()])
+	EventBus.active_reload_triggered.emit(&"hit")
+	await wait_seconds(0.3)
+	check(near.burn_timer > 0.0, "Sunburst: its shots ignite")
+	RunState.active_overclocks.clear()
+	_equip([WreckingBall.new(), Thunderclap.new()])
+	var bystander := _frozen_enemy(SWARMER, Vector2(600, 120))
+	(RunState.active_overclocks[0] as WreckingBall)._launch(player, Vector2(600, 0))
+	await wait_physics(3)
+	check_near(bystander.current_hp, 280.0 - 10.8, "Storm Ball: it zaps enemies it has not touched")
 
 
 func test_buzzsaw_and_cluster_rounds() -> void:
@@ -390,28 +440,6 @@ func test_thunderclap_strikes_the_crowd() -> void:
 	await wait_seconds(0.3)
 	check_near(crowd[0].current_hp, 220.0, "the 20th strikes the crowd")
 	check_near(loner.current_hp, 280.0, "not the loner")
-
-
-func test_singularity_needs_a_full_streak() -> void:
-	spawn_player()
-	var left := spawn(SWARMER, Vector2(190, 200)) as EnemyBase
-	var right := spawn(SWARMER, Vector2(190, -200)) as EnemyBase
-	for enemy: EnemyBase in [left, right]:
-		enemy.base_hp = 28.0
-		enemy.apply_floor_scaling(10.0)
-		enemy.move_speed = 0.0
-	await wait_physics(2)
-	_equip([Singularity.new()])
-	for i: int in 4:
-		EventBus.active_reload_triggered.emit(&"hit")
-	await wait_seconds(0.2)
-	check(absf(left.global_position.y) > 190.0, "nothing at x4")
-	EventBus.active_reload_triggered.emit(&"hit")
-	await wait_seconds(0.45)
-	check(left.global_position.distance_to(right.global_position) < 80.0, "x5 drags them together")
-	check(not left.can_deal_damage(), "dragged enemies cannot attack")
-	await wait_seconds(0.3)
-	check_near(left.current_hp, 220.0, "then it bursts")
 
 
 func test_all_overclocks_together() -> void:
