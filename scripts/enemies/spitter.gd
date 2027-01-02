@@ -9,6 +9,11 @@ const CHARGE_DURATION: float = 0.6
 const RECOVER_DURATION: float = 1.9
 const MIN_RANGE: float = 240.0
 const MAX_RANGE: float = 400.0
+## Killed with a full sac, it takes its neighbors along.
+const SAC_RADIUS: float = 110.0
+const SAC_DAMAGE: float = 40.0
+## How often being shot makes it change direction.
+const DODGE_COOLDOWN: float = 0.6
 const CORE_IDLE_COLOR: Color = Color(0.2, 0.42, 0.02, 1.0)
 const CORE_HOT_COLOR: Color = Color(1.0, 1.0, 1.0, 1.0)
 
@@ -20,6 +25,7 @@ var _state: State = State.REPOSITION
 var _state_timer: float = 0.0
 var _strafe_sign: float = 1.0
 var _pulse: float = 0.0
+var _dodge_timer: float = 0.0
 
 @onready var _core: Polygon2D = $Visual/Core
 
@@ -43,6 +49,7 @@ func _physics_process(delta: float) -> void:
 			_enter_state(State.RECOVER)
 	else:
 		_update_state(delta)
+	_dodge_timer = maxf(_dodge_timer - delta, 0.0)
 	_update_core(delta)
 	super._physics_process(delta)
 
@@ -93,6 +100,23 @@ func _fire() -> void:
 	get_parent().add_child(orb)
 	orb.global_position = global_position
 	orb.launch_at(player.global_position, orb_speed, orb_damage * damage_multiplier)
+
+
+func _on_shot(_direction: Vector2, _side: float) -> void:
+	if _dodge_timer <= 0.0:
+		_dodge_timer = DODGE_COOLDOWN
+		_strafe_sign = -_strafe_sign
+
+
+func die() -> void:
+	if is_dead:
+		return
+	var sac_is_full: bool = _state == State.CHARGE
+	super.die()
+	if sac_is_full:
+		EventBus.trick_shot.emit(&"sac_burst", global_position)
+		JuiceManager.trigger_blast(global_position, SAC_RADIUS, JuiceManager.COLOR_ACID)
+		CombatUtils.explode(get_tree(), global_position, SAC_RADIUS, SAC_DAMAGE * damage_multiplier, 620.0, self)
 
 
 func _compute_move_velocity(delta: float) -> Vector2:

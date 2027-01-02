@@ -197,6 +197,7 @@ func _handle_player_projectile_hit(target: Node) -> void:
 		var multiplier: float = enemy.get_hit_multiplier(direction)
 		if multiplier <= 0.0:
 			_deflect_off_armor(hit_pos)
+			enemy.on_shot_deflected(direction)
 			return
 
 		var dealt: float = damage * multiplier
@@ -205,7 +206,10 @@ func _handle_player_projectile_hit(target: Node) -> void:
 		EventBus.enemy_shot.emit(enemy, self)
 		_last_hit_id = target_id
 		_striking = self
-		enemy.take_damage(dealt, direction, multiplier > 1.0)
+		var thrown: Vector2 = enemy.receive_shot(direction, hit_pos)
+		enemy.take_damage(dealt, thrown, multiplier > 1.0)
+		if enemy.is_dead:
+			enemy.bowl_over_crowd(thrown, 2 if is_overcharged else 1)
 		_striking = null
 		var flash_target: Node = enemy if is_instance_valid(enemy) and not enemy.is_dead else null
 		JuiceManager.trigger_bullet_hit(hit_pos, direction, flash_target)

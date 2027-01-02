@@ -3,6 +3,12 @@ extends CanvasLayer
 ## Decoupled via EventBus + RunState + optional "player" group initial sync.
 ## All Control nodes use MOUSE_FILTER_IGNORE so touch/mouse input passes through.
 
+const TRICK_SHOT_NAMES: Dictionary = {
+	&"swat": "SWATTED!",
+	&"midair_kill": "MID-AIR KILL!",
+	&"sac_burst": "SAC BURST!",
+	&"plate_break": "ARMOR BROKEN!",
+}
 const COLOR_BG: Color = Color(0.0509804, 0.0627451, 0.0901961, 0.84) # #0D1017
 const COLOR_TRACK: Color = Color(0.0862745, 0.1098039, 0.1568627, 0.92) # #161C28
 const COLOR_BORDER_DIM: Color = Color(0.1882353, 0.2470588, 0.3411765, 0.90)
@@ -200,6 +206,8 @@ func _connect_event_bus() -> void:
 		EventBus.reload_progress_changed.connect(_on_reload_progress_changed)
 	if not EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
 		EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
+	if not EventBus.trick_shot.is_connected(_on_trick_shot):
+		EventBus.trick_shot.connect(_on_trick_shot)
 	_signals_connected = true
 
 
@@ -225,6 +233,8 @@ func _disconnect_event_bus() -> void:
 		EventBus.reload_progress_changed.disconnect(_on_reload_progress_changed)
 	if EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):
 		EventBus.active_reload_triggered.disconnect(_on_active_reload_triggered)
+	if EventBus.trick_shot.is_connected(_on_trick_shot):
+		EventBus.trick_shot.disconnect(_on_trick_shot)
 	_signals_connected = false
 
 
@@ -627,6 +637,10 @@ func set_ammo(current: int, max_ammo: int, overcharged: bool) -> void:
 		_ammo_panel.scale = Vector2(1.16, 1.16)
 		_ammo_tween = create_tween()
 		_ammo_tween.tween_property(_ammo_panel, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _on_trick_shot(kind: StringName, _position: Vector2) -> void:
+	show_callout(TRICK_SHOT_NAMES[kind], COLOR_ORANGE)
 
 
 func show_callout(text: String, accent_color: Color) -> void:

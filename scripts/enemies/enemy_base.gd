@@ -26,6 +26,15 @@ const DETOUR_DURATION: float = 0.6
 const REACTION_DURATION: float = 0.22
 const REACTION_RECOIL: float = 7.0
 const REFERENCE_BODY_RADIUS: float = 12.0
+## Thrown into something solid faster than this, a body slams and lies stunned.
+const SLAM_SPEED: float = 300.0
+const SLAM_STUN: float = 0.8
+## A shot this far off center (share of the body's radius) clips the body instead of hitting it square.
+const CLIP_OFFSET: float = 0.5
+const CLIP_DEFLECTION: float = deg_to_rad(55.0)
+const TOPPLE_SPIN: float = 17.0
+const BOWL_RANGE: float = 62.0
+const BOWL_HALF_ANGLE: float = deg_to_rad(50.0)
 
 static var _crowd_grid: Dictionary = {}
 static var _crowd_grid_tick: int = -1
@@ -63,6 +72,7 @@ var _reaction_strength: float = 0.0
 var _reaction_direction: Vector2 = Vector2.RIGHT
 var _knockback_velocity: Vector2 = Vector2.ZERO
 var _body_radius: float = 12.0
+var _spin: float = 0.0
 var _separation: Vector2 = Vector2.ZERO
 var _separation_timer: float = 0.0
 var _steer_timer: float = 0.0
@@ -127,6 +137,49 @@ func apply_knockback(impulse: Vector2) -> void:
 	react_to_hit(impulse.normalized(), 1.0)
 
 
+## Where a shot lands decides how the body moves: dead center drives it straight back, a clipped
+## edge throws it aside. Returns the direction it is thrown in. Called before the damage.
+func receive_shot(shot_direction: Vector2, hit_position: Vector2) -> Vector2:
+	var side: float = clampf(shot_direction.cross(global_position - hit_position) / _body_radius, -1.0, 1.0)
+	if absf(side) < CLIP_OFFSET:
+		_on_shot(shot_direction, 0.0)
+		return shot_direction
+	var thrown: Vector2 = shot_direction.rotated(signf(side) * CLIP_DEFLECTION)
+	_on_shot(thrown, signf(side))
+	return thrown
+
+
+## `side` is 0 for a square hit, otherwise the way the body spins.
+func _on_shot(_direction: Vector2, _side: float) -> void:
+	pass
+
+
+## A shot stopped by armor.
+func on_shot_deflected(_direction: Vector2) -> void:
+	pass
+
+
+## Knocks a light body off its feet: it slides, spins and can't bite until it gets up.
+func topple(push: Vector2, duration: float, spin_side: float = 1.0) -> void:
+	if is_dead or is_special:
+		return
+	stun_timer = maxf(stun_timer, duration)
+	_knockback_velocity = push
+	_spin = TOPPLE_SPIN * spin_side
+
+
+## A body shot dead flies on and bowls over whoever runs right behind it.
+func bowl_over_crowd(direction: Vector2, count: int) -> void:
+	for other: EnemyBase in CombatUtils.get_nearest_enemies(get_tree(), global_position, BOWL_RANGE, 8, [self]):
+		if count <= 0:
+			return
+		var offset: Vector2 = other.global_position - global_position
+		if other.is_special or other.stun_timer > 0.0 or absf(direction.angle_to(offset)) > BOWL_HALF_ANGLE:
+			continue
+		other.topple(direction * 250.0, 0.45, 1.0 if direction.cross(offset) >= 0.0 else -1.0)
+		count -= 1
+
+
 func get_body_radius() -> float:
 	return _body_radius
 
@@ -184,7 +237,7 @@ func apply_wire(duration: float) -> void:
 
 
 func can_deal_damage() -> bool:
-	return not is_dead and spawn_grace_timer <= 0.0 and stun_timer <= 0.0
+	return not is_dead and spawn_grace_timer <= 0.0 and stun_timer <= 0.0 and knocked_timer <= 0.0
 
 
 func die() -> void:
@@ -253,14 +306,28 @@ func _physics_process(delta: float) -> void:
 	if _reaction_timer > 0.0 or body_scale != 1.0:
 		_reaction_timer = maxf(_reaction_timer - delta, 0.0)
 		_pose_visual()
+	if stun_timer <= 0.0:
+		_spin = 0.0
+	elif _spin != 0.0 and _body_visual != null:
+		# Spins fast, then winds down as it is about to get up.
+		_body_visual.rotation += _spin * minf(stun_timer * 2.5, 1.0) * delta
 	velocity = steer + _separation + _knockback_velocity
 	move_and_slide()
+	if _knockback_velocity.length_squared() > SLAM_SPEED * SLAM_SPEED and _is_against_cover():
+		_slam_into_wall()
 
 	_detour_timer = maxf(_detour_timer - delta, 0.0)
 	if steer.length() > 1.0 and get_real_velocity().length() < steer.length() * STALL_SPEED_RATIO and _is_against_cover():
 		# Walking into a pillar: ignore the straight line for a moment and follow the navmesh.
 		_detour_timer = DETOUR_DURATION
 		_steer_timer = 0.0
+
+
+func _slam_into_wall() -> void:
+	stun_timer = maxf(stun_timer, SLAM_STUN)
+	JuiceManager.trigger_wall_slam(global_position, _knockback_velocity.normalized())
+	react_to_hit(_knockback_velocity.normalized(), 1.0)
+	_knockback_velocity = Vector2.ZERO
 
 
 func _get_status_tint() -> Color:

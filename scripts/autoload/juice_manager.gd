@@ -456,6 +456,53 @@ func trigger_reload_shockwave(pos: Vector2, radius: float, targets: Array[EnemyB
 	play_sfx(&"explosion", 0.8, lerpf(-9.0, -4.0, weight))
 
 
+## An armor segment bursting: the reload wave in crimson, with the plating flying off the ship.
+func trigger_armor_shockwave(pos: Vector2, radius: float, targets: Array[EnemyBase]) -> void:
+	_spawn_ring(pos, 16.0, radius, 0.24, COLOR_WHITE, 13.0)
+	_spawn_ring(pos, 10.0, radius * 0.82, 0.3, COLOR_CRIMSON, 9.0)
+	_spawn_triangle_shards(pos, 9, 340.0, 620.0, 0.4, COLOR_WHITE, 12.0)
+	trigger_impact_frame(pos, 2, COLOR_CRIMSON.lerp(COLOR_WHITE, 0.3))
+	trigger_hitstop(80.0)
+	trigger_zoom_punch(1.07, 0.2)
+	for enemy: EnemyBase in targets:
+		trigger_hit_flash(enemy, 0.1)
+	play_sfx(&"cover_shatter", 1.25, 0.0)
+	play_sfx(&"explosion", 0.7, -2.0)
+
+
+func trigger_wall_slam(pos: Vector2, direction: Vector2) -> void:
+	_spawn_burst(pos + direction * 10.0, -direction, 20.0, COLOR_WHITE)
+	_spawn_spark_burst(pos, -direction, 4, 160.0, 320.0, 0.18, COLOR_SLATE.lightened(0.3), 1.1, 10.0)
+	trigger_screen_shake(3.0, direction)
+	_play_chain_sfx(&"bullet_hit", -3.0)
+
+
+func trigger_plate_break(plate: Polygon2D, facing: Vector2) -> void:
+	var pos: Vector2 = plate.global_position
+	_shatter_shape(Geometry2D.convex_hull(plate.polygon).slice(1), Transform2D(plate.global_rotation, pos), facing, plate.color, 1, 1.5)
+	_spawn_burst(pos + facing * 20.0, facing, 52.0, COLOR_WHITE, 0.13)
+	_spawn_ring(pos, 20.0, 90.0, 0.22, COLOR_VIOLET, 8.0)
+	trigger_hitstop(45.0)
+	trigger_screen_shake(8.0)
+	play_sfx(&"cover_shatter", 0.85, 0.5)
+	play_sfx(&"armor_deflect", 0.6, 0.0)
+
+
+func _on_horde_routed(pos: Vector2) -> void:
+	_spawn_ring(pos, 30.0, HordeMorale.ROUT_RADIUS, 0.35, COLOR_ORANGE, 5.0)
+
+
+func _on_trick_shot(kind: StringName, pos: Vector2) -> void:
+	if kind == &"swat":
+		_spawn_burst(pos, Vector2.ZERO, 40.0, COLOR_WHITE, 0.12)
+		trigger_hitstop(45.0)
+		trigger_screen_shake(6.0)
+		play_sfx(&"bullet_hit", 0.55, 1.5)
+	elif kind == &"midair_kill":
+		trigger_slow_motion(0.35, 160.0)
+		trigger_zoom_punch(1.06, 0.18)
+
+
 ## A white star snaps open with one long point per shot.
 func trigger_starburst(pos: Vector2, aim: Vector2, count: int, color: Color) -> void:
 	trigger_dim(0.5, 0.14)
@@ -1022,9 +1069,17 @@ func _connect_events() -> void:
 		EventBus.enemy_telegraph_started.connect(_on_enemy_telegraph_started)
 	if not EventBus.overdrive_changed.is_connected(_on_overdrive_changed):
 		EventBus.overdrive_changed.connect(_on_overdrive_changed)
+	if not EventBus.trick_shot.is_connected(_on_trick_shot):
+		EventBus.trick_shot.connect(_on_trick_shot)
+	if not EventBus.horde_routed.is_connected(_on_horde_routed):
+		EventBus.horde_routed.connect(_on_horde_routed)
 
 
 func _disconnect_events() -> void:
+	if EventBus.trick_shot.is_connected(_on_trick_shot):
+		EventBus.trick_shot.disconnect(_on_trick_shot)
+	if EventBus.horde_routed.is_connected(_on_horde_routed):
+		EventBus.horde_routed.disconnect(_on_horde_routed)
 	if EventBus.ammo_changed.is_connected(_on_ammo_changed):
 		EventBus.ammo_changed.disconnect(_on_ammo_changed)
 	if EventBus.active_reload_triggered.is_connected(_on_active_reload_triggered):

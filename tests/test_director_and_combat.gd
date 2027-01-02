@@ -554,3 +554,136 @@ func test_everything_that_breaks_leaves_debris() -> void:
 		target.call(&"take_damage", 9999.0, Vector2.RIGHT)
 		await wait_seconds(0.8)
 		check_eq(JuiceManager._debris_points.size() / 3, scenes[path], "%s leaves its pieces on the floor" % path.get_file())
+
+
+# --- Reactions ---
+
+func test_losing_an_armor_segment_throws_enemies_back() -> void:
+	var player := spawn_player()
+	var near := spawn(SWARMER, Vector2(120, 0)) as EnemyBase
+	near.move_speed = 0.0
+	await wait_physics(2)
+	player.take_damage(20.0, Vector2(50, 0))
+	check(near.knocked_timer <= 0.0, "a hit inside a segment does nothing")
+	player.take_damage(10.0, Vector2(50, 0))
+	check(near.knocked_timer > 0.0, "breaking a segment releases the wave")
+	check(not near.can_deal_damage(), "thrown enemies can't bite")
+	await wait_seconds(0.8)
+	check(near.global_position.x > 240.0, "it is thrown far back (x=%.0f)" % near.global_position.x)
+	near.knocked_timer = 0.0
+	player.current_hp = 10.0
+	player.take_damage(10.0, Vector2.ZERO)
+	check(near.knocked_timer <= 0.0, "dying does not release one")
+
+
+func test_where_a_shot_lands_decides_the_reaction() -> void:
+	var results: Dictionary = {}
+	for offset: float in [0.0, 9.0, -9.0]:
+		var enemy := spawn(SWARMER, Vector2(300, 400)) as EnemyBase
+		enemy.max_hp = 500.0
+		enemy.current_hp = 500.0
+		enemy.move_speed = 0.0
+		await wait_physics(2)
+		_fire(Vector2(200, 400.0 - offset), Vector2.RIGHT)
+		await wait_seconds(0.2)
+		results[offset] = [enemy.stun_timer > 0.0, enemy.global_position - Vector2(300, 400)]
+		enemy.queue_free()
+		await wait_physics(2)
+	check(not results[0.0][0] and results[0.0][1].x > 3.0 and absf(results[0.0][1].y) < 1.0, "a square hit drives it straight back: %s" % [results[0.0]])
+	check(results[9.0][0] and results[9.0][1].y > 3.0, "clipping its top throws it down: %s" % [results[9.0]])
+	check(results[-9.0][0] and results[-9.0][1].y < -3.0, "clipping its bottom throws it up: %s" % [results[-9.0]])
+
+
+func test_a_shot_body_bowls_over_the_ones_behind() -> void:
+	var victim := spawn(SWARMER, Vector2(300, 0)) as EnemyBase
+	var behind := spawn(SWARMER, Vector2(340, 4)) as EnemyBase
+	var beside := spawn(SWARMER, Vector2(300, 45)) as EnemyBase
+	for enemy: EnemyBase in [victim, behind, beside]:
+		enemy.move_speed = 0.0
+	await wait_physics(2)
+	_fire(Vector2(200, 0), Vector2.RIGHT, 99.0)
+	await wait_seconds(0.2)
+	check(behind.stun_timer > 0.0 and behind.current_hp == behind.max_hp, "the one behind falls over unharmed")
+	check(beside.stun_timer <= 0.0, "the one beside keeps its feet")
+
+
+func test_thrown_into_a_wall_is_stunned() -> void:
+	var wall := StaticBody2D.new()
+	var shape := CollisionShape2D.new()
+	shape.shape = RectangleShape2D.new()
+	(shape.shape as RectangleShape2D).size = Vector2(40, 200)
+	wall.add_child(shape)
+	wall.position = Vector2(100, 0)
+	add_child(wall)
+	var enemy := spawn(SWARMER) as EnemyBase
+	enemy.move_speed = 0.0
+	await wait_physics(2)
+	enemy.apply_knockback(Vector2(600, 0))
+	check(await wait_until(func() -> bool: return enemy.stun_timer > 0.5, 0.5), "it lies stunned at the wall")
+
+
+func test_pouncer_can_be_shot_out_of_its_lunge() -> void:
+	var tricks: Array[StringName] = []
+	var on_trick := func(kind: StringName, _at: Vector2) -> void: tricks.append(kind)
+	EventBus.trick_shot.connect(on_trick)
+	var player := spawn_player()
+	var pouncer := spawn(POUNCER, Vector2(200, 0)) as Pouncer
+	var bystander := spawn(SWARMER, Vector2(120, 0)) as EnemyBase
+	bystander.move_speed = 0.0
+	pouncer.receive_shot(Vector2.RIGHT, pouncer.global_position)
+	pouncer.receive_shot(Vector2.RIGHT, pouncer.global_position)
+	check(tricks.is_empty(), "shots before the lunge don't count")
+	check(await wait_until(func() -> bool: return pouncer._state == Pouncer.State.LUNGE, 3.0), "it lunges")
+	pouncer.receive_shot(Vector2.RIGHT, pouncer.global_position)
+	pouncer.receive_shot(Vector2.RIGHT, pouncer.global_position)
+	check_eq(tricks, [&"swat"] as Array[StringName], "two shots in the air bring it down")
+	await wait_seconds(0.25)
+	check(bystander.stun_timer > 0.0, "it mows down a Swarmer in its path")
+	check_near(player.current_hp, player.max_hp, "and hurts nobody")
+	pouncer._enter_state(Pouncer.State.LUNGE)
+	pouncer.take_damage(999.0, Vector2.RIGHT)
+	check(tricks.has(&"midair_kill"), "a kill in the air is called out")
+	EventBus.trick_shot.disconnect(on_trick)
+
+
+func test_spitter_bursts_when_killed_while_charging() -> void:
+	for charging: bool in [false, true]:
+		var spitter := spawn(SPITTER, Vector2(400, 0)) as Spitter
+		var neighbor := spawn(SWARMER, Vector2(460, 0)) as EnemyBase
+		await wait_physics(2)
+		if charging:
+			spitter._enter_state(Spitter.State.CHARGE)
+		spitter.take_damage(999.0, Vector2.RIGHT)
+		check_eq(neighbor.is_dead, charging, "its full sac takes the neighbor along")
+		if not charging:
+			neighbor.queue_free()
+		await wait_physics(2)
+
+
+func test_bulwark_plate_breaks_and_it_charges() -> void:
+	var bulwark := spawn(BULWARK) as Bulwark
+	bulwark.facing = Vector2.RIGHT
+	await wait_physics(1)
+	for i: int in Bulwark.PLATE_HITS - 1:
+		bulwark.on_shot_deflected(Vector2.LEFT)
+	check_near(bulwark.get_hit_multiplier(Vector2.LEFT), 0.0, "a cracked plate still holds")
+	check((bulwark._cracks[2] as CanvasItem).visible, "and shows its cracks")
+	bulwark.on_shot_deflected(Vector2.LEFT)
+	check_near(bulwark.get_hit_multiplier(Vector2.LEFT), 1.0, "a broken one does not")
+	check(bulwark.stun_timer > 1.0, "breaking it staggers the Bulwark")
+
+
+func test_horde_routs_and_comes_back() -> void:
+	spawn_player()
+	add_child(HordeMorale.new())
+	var special := spawn(SPITTER, Vector2(200, 0)) as EnemyBase
+	var swarmer := spawn(SWARMER, Vector2(150, 0)) as Swarmer
+	await wait_physics(2)
+	special.take_damage(999.0, Vector2.RIGHT)
+	check(swarmer.panic_timer > 0.0, "a fallen Special scares the Swarmers")
+	await wait_seconds(0.8)
+	check(swarmer.global_position.length() > 230.0, "they run away (%.0fpx)" % swarmer.global_position.length())
+	await wait_seconds(0.5)
+	var farthest: float = swarmer.global_position.length()
+	await wait_seconds(0.5)
+	check(swarmer.global_position.length() < farthest, "then come back")
