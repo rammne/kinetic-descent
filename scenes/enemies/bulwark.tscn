@@ -28,6 +28,24 @@ polygon = PackedVector2Array(24, 0, 24, 10, 10, 24, -10, 24, -24, 10, -24, 0)
 color = Color(0.78, 0.68, 0.95, 1)
 polygon = PackedVector2Array(30, 0, 27, 13, 13, 27, 9, 22, 21, 9, 21, -9, 9, -22, 13, -27, 27, -13)
 
+[node name="Crack1" type="Line2D" parent="Visual/ArmorPlate"]
+visible = false
+points = PackedVector2Array(29, 2, 25, 5, 27, 9, 22, 10)
+width = 2.5
+default_color = Color(0.02, 0.027, 0.043, 1)
+
+[node name="Crack2" type="Line2D" parent="Visual/ArmorPlate"]
+visible = false
+points = PackedVector2Array(28, -6, 23, -5, 25, -12, 20, -14)
+width = 2.5
+default_color = Color(0.02, 0.027, 0.043, 1)
+
+[node name="Crack3" type="Line2D" parent="Visual/ArmorPlate"]
+visible = false
+points = PackedVector2Array(24, 15, 19, 14, 18, 20, 12, 20)
+width = 2.5
+default_color = Color(0.02, 0.027, 0.043, 1)
+
 [node name="RearCore" type="Polygon2D" parent="Visual"]
 color = Color(0, 0.960784, 1, 1)
 polygon = PackedVector2Array(-14, 9, -26, 7, -28, 0, -26, -7, -14, -9, -10, 0)
