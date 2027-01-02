@@ -121,7 +121,7 @@ Drafted `1-of-3` upon completing each floor's Micro-Objective. Inspired by DRG O
 | Overclock | Type | Level I | Level II | Level III |
 |---|---|---|---|---|
 | **1. Shrapnel Burst** | Clean | Every kill throws the body onward: up to `3` enemies within `120px` in a `90°` cone take `12` damage. Specials throw `1.5x` as far and as hard | `5` enemies, `140px`, `130°`, `18` damage | `8` enemies, `160px`, every direction, `26` damage |
-| **2. Cryo Vent** | Balanced | Landing an Active Reload freezes enemies within `170px` for `2.2s`. Frozen enemies take `50%` more from shots, and shatter on death for `12` damage within `95px`, freezing the ones around them for `1.6s` | `215px` nova; `115px`, `18` damage shatters | `260px` nova; `140px`, `28` damage shatters |
+| **2. Starburst** | Balanced | Landing an Active Reload fires `16` shots in every direction for `125%` weapon damage, each piercing `3` enemies. They are real bullets, so their kills feed every other Overclock | `20` shots, `160%` damage, pierce `4` | `28` shots, `220%` damage, pierce `6` |
 | **3. Chain Arc** | Balanced | At Overdrive ≥ `2.0x`, every kill arcs lightning to `2` nearby enemies for `60%` weapon damage | `3` enemies | Every arc jumps onward to `1` more enemy |
 | **4. Volatile Shells** | Clean | Enemies killed within `1.5s` of an overcharged hit explode (`90px`, `35` damage), chaining to others hit the same way | `110px`, `50` damage | `135px`, `70` damage |
 | **5. Live Wire** | Balanced | Landing an Active Reload wires enemies within `200px` for `3s`. Shooting one sends a current through up to `5` others for `50%` weapon damage, even through armor | `250px`, `4.5s`, `8` others, `65%` | `300px`, `6s`, `12` others, `80%` |
@@ -129,7 +129,7 @@ Drafted `1-of-3` upon completing each floor's Micro-Objective. Inspired by DRG O
 | **7. Splitter Rounds** | Clean | A bullet kill splits into `2` seeking shots for `70%` of its damage | `3` shots | `4` shots, which can split once more |
 | **8. Wildfire** | Balanced | Overcharged hits burn for `3s` at `12` damage per second; when a burning enemy dies, the fire jumps to `2` others | `18` per second, jumps to `3` | `26` per second, jumps to `4` |
 | **9. Thunderclap** | Clean | Every `20th` kill strikes the thickest crowd with lightning (`120px`, `60` damage) | Every `17th` kill, `145px`, `85` damage | Every `14th` kill, `175px`, `120` damage |
-| **10. Singularity** | Unstable | At a `x5` reload streak, each landed reload drags enemies within `300px` into a clump ahead of you, then bursts for `60` damage | From `x4`, `340px`, `90` damage | From `x3`, `400px`, `130` damage |
+| **10. Wrecking Ball** | Clean | Every `20th` kill launches a spiked ball for `3s`. It hunts enemies near the ship, bounces off walls and deals `50` damage per hit. Its own kills do not charge the next one | Every `17th` kill, `2` balls, `75` damage | Every `14th` kill, `3` balls, `110` damage |
 
 ### 5.3 Overclock Fusions
 Owning both Overclocks of a pair switches on a bonus effect, at any level.
@@ -138,10 +138,10 @@ Owning both Overclocks of a pair switches on a bonus effect, at any level.
 |---|---|---|
 | **Firestorm** | Chain Arc + Wildfire | Every arc sets its target on fire |
 | **Power Grid** | Chain Arc + Live Wire | Every arc wires its target |
-| **Hailstorm** | Cryo Vent + Thunderclap | Lightning freezes the whole crowd it strikes |
+| **Storm Ball** | Wrecking Ball + Thunderclap | The ball zaps up to `3` enemies within `190px` as it rolls past, for `60%` weapon damage |
 | **Cluster Rounds** | Splitter Rounds + Volatile Shells | Every kill by a split shot explodes |
 | **Buzzsaw** | Kinetic Overclock + Shrapnel Burst | Shrapnel flies `2x` as far and hits `50%` harder |
-| **Solar Well** | Singularity + Wildfire | The burst sets everyone it hits on fire |
+| **Sunburst** | Starburst + Wildfire | Starburst shots set everyone they hit on fire |
 
 **Draft**: cards name the Overclocks they fuse with. While the player owns half of a pair, one card always completes a fusion.
 
@@ -149,8 +149,8 @@ Owning both Overclocks of a pair switches on a bonus effect, at any level.
 - **Installing**: the arena darkens, time slows, the name slams across the screen and the power bursts out of the ship. Fusions get the largest version.
 - **Ship**: every Overclock bolts its own part onto the ship, and the part grows with its level. Looks only: the hitbox never changes.
 - **Shots**: bolts take turns wearing each owned Overclock's color and grow `6%` per drafted level, up to `60%`. Damage is unaffected.
-- **Charge**: six lights around the ship fill up before each Thunderclap strike. The Singularity orb circles faster as the reload streak builds.
-- **Status**: frozen enemies grow crystals, burning ones carry flames, and a live web joins wired ones.
+- **Charge**: six lights around the ship fill up before each Thunderclap strike. The Wrecking Ball swings faster around the ship as its next launch nears.
+- **Status**: burning enemies carry flames, and a live web joins wired ones.
 - **Chain counter**: counts kills made by Overclocks, not by the gun, until `0.75s` pass without one. Payoffs land at `20`, `50` and `100`.
 
 *(Post-MVP Roadmap: Unlockable starting sidegrade weapons such as **Breach Shotgun**, **Rail-Lance**, and **Arc SMG**, each with unique Active Reload timing and Overclock pools.)*
@@ -253,7 +253,9 @@ Because the game uses **minimalist geometric shapes**, *game feel* is a first-cl
 | **Elite / Special Kill** | `40ms` | One held pose in the Special's color | `7px` | The body breaks into larger pieces that stay on the floor | Deep synth crunch + Overdrive swell |
 | **Overclock Installed** | Slow motion | Two held poses at level III | `7–11px` | A burst in the Overclock's color, its own power thrown outward, and the part locking onto the ship | Suction, two latches, then a slam with a power chord |
 | **Fusion** | Slow motion | Three held poses in gold | `16px` | Both powers at once, with a ring in each color | Two tones collide into one chord and a climbing run |
-| **Thunderclap / Singularity Burst** | `60ms` / `65ms` | One / two held poses | `17px` / `19px` | Forked bolts reaching everyone hit / a two-tone star | Triple crack with a rolling tail / the heaviest hit in the game |
+| **Thunderclap** | `60ms` | One held pose | `17px` | Forked bolts reaching everyone hit | Triple crack with a rolling tail |
+| **Starburst / Wrecking Ball Launch** | `35ms` / `40ms` | No | `9px` / `10px` | A white star with one long point per shot / a two-tone star the ball bursts out of | A slam with pings flying apart / a cannon boom with a hanging clang |
+| **Wrecking Ball Hit** | `0ms` | No | `4px`, `7px` on walls | A star on every body and a spray of sparks off every wall | Anvil knock that climbs in pitch hit by hit |
 | **Chain Payoff** | Slow motion from `50` | Two held poses at `100` | `8–14px` | A ring in the tier's color while the counter punches up | Three-note climb onto a drum, higher each tier |
 | **Canister / Cover Break** | `25ms` / `0ms` | No | `11px` / `5.5px` | Breaks into its own pieces, which stay on the floor; a canister throws them wide | Explosion / stone shatter |
 | **Player Hit** | `50ms` | Red teeth on the screen edge facing the attacker | `12px` | Armor-segment shatter particles | Low-pass muffle (0.4s) + glass/shield crack |
