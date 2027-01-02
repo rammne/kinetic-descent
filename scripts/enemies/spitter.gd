@@ -92,7 +92,7 @@ func _fire() -> void:
 	var orb := orb_scene.instantiate() as AcidOrb
 	get_parent().add_child(orb)
 	orb.global_position = global_position
-	orb.launch_at(player.global_position, orb_speed, orb_damage)
+	orb.launch_at(player.global_position, orb_speed, orb_damage * damage_multiplier)
 
 
 func _compute_move_velocity(delta: float) -> Vector2:
