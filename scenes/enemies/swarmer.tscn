@@ -9,6 +9,8 @@ radius = 12.0
 collision_layer = 4
 collision_mask = 37
 script = ExtResource("1_swarmer")
+base_points = 5
+base_hp = 16.0
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_swarmer")
