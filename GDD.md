@@ -69,7 +69,7 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 ## 4. Kinetic Overdrive Combat System
 
 ### 4.1 Player Baseline Metrics
-- **Max HP**: `100` (4 discrete armor/HP segments of 25 HP; clear audio/visual break per segment).
+- **Max HP**: `100` (4 discrete armor/HP segments of 25 HP; clear audio/visual break per segment). Losing a segment releases the Armor Shockwave (see 4.2).
 - **Base Move Speed**: `260 px/s` (scales up to `300 px/s` at Overdrive `5.0x`).
 
 ### 4.2 Reload Shockwave
@@ -77,6 +77,8 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 - **Effect**: Throws every enemy within `150px` back `130px` and interrupts Specials that are winding up. It deals no damage, and the Bulwark's weight resists most of the push.
 - **Cooldown**: `1.5s`, shorter than it takes to empty a magazine.
 - **Breaking a surround**: Land the reload, then run through the gap. With a nearly full magazine, press Reload early to bring the next sweet spot forward.
+- **Armor Shockwave**: Losing an armor segment releases a larger crimson wave by itself: `190px` reach, `150px` push, no cooldown. The last segment releases none.
+- **Thrown enemies** can't attack until they recover.
 
 ### 4.3 Active Reload
 - **Streak**: Every sweet-spot reload in a row raises the streak. Each step from the second hit to the fifth adds `+15%` damage to Overcharged Rounds (up to `+60%`) and `+15px` to the Shockwave's reach and push (up to `210px` / `190px`). A miss ends the streak, and so does letting a reload finish by itself. Taking damage does not.
@@ -163,15 +165,36 @@ Every enemy uses a distinct **shape + color + telegraph** so players can read a 
 
 | Archetype | Shape & Palette | HP (Floor 1) | Speed | Behavior & Telegraph | Skill Counterplay |
 |---|---|---|---|---|---|
-| **Swarmer** | Sharp Triangle (`#FF6B35` Orange) | `16` | `185 px/s` | Spawns in hordes of 12–20 from up to three entrances, growing to 26–44 by Floor 10; flanks around cover to surround player. Contact deals `5` damage. | Kite into a line → wipe with Overcharged pierce / Volatile Shells. Land a reload to break a surround. |
-| **Pouncer** *(Hunter)* | Elongated Chevron (`#FF1E56` Crimson) | `75` | `210 px/s` (lunge `680 px/s`) | Stalks mid-range, **coils for 0.55s** with a bright white laser-line telegraph + rising shriek, then lunges. | **Sidestep as it lunges** (its direction is locked), then shoot it while it recovers for `0.8s`. |
-| **Spitter** *(Acid)* | Pulsing Hexagon (`#7CFC00` Acid Green) | `65` | `135 px/s` | Maintains distance; **charges glowing core for 0.6s**, fires lobbed acid orb leaving a `4s` DoT pool. | **Keep moving so the orb misses**, then push in and shoot it during its `1.9s` recovery. |
-| **Bulwark** *(Charger/Praetorian)* | Heavy Octagon (`#8A2BE2` Violet + `#00F5FF` Cyan Rear Core) | `220` | `110 px/s` | Frontal armor plate deflects bullets (`0` dmg, metallic spark); slowly pressures chokepoints. Up close it winds up for `0.6s`, then slams a `92px` ring. | **Step out of the ring** during the wind-up, then circle behind while it recovers for `1.3s` to shred its glowing Cyan Core (`2.5x` weakpoint dmg). |
+| **Swarmer** | Sharp Triangle (`#FF6B35` Orange) | `16` | `185 px/s` | Spawns in hordes of 12–20 from up to three entrances, growing to 26–44 by Floor 10; flanks around cover to surround player. Contact deals `7` damage. | Kite into a line → wipe with Overcharged pierce / Volatile Shells. Land a reload to break a surround. |
+| **Pouncer** *(Hunter)* | Elongated Chevron (`#FF1E56` Crimson) | `75` | `210 px/s` (lunge `680 px/s`) | Stalks mid-range, **coils for 0.55s** with a bright white laser-line telegraph + rising shriek, then lunges. | **Sidestep as it lunges** (its direction is locked), then shoot it while it recovers for `0.8s`. Or hit it twice in mid-air to swat it down. |
+| **Spitter** *(Acid)* | Pulsing Hexagon (`#7CFC00` Acid Green) | `65` | `135 px/s` | Maintains distance; **charges glowing core for 0.6s**, fires lobbed acid orb leaving a `4s` DoT pool. | **Keep moving so the orb misses**, then push in and shoot it during its `1.9s` recovery. Killing it while it charges bursts its sac on its neighbors. |
+| **Bulwark** *(Charger/Praetorian)* | Heavy Octagon (`#8A2BE2` Violet + `#00F5FF` Cyan Rear Core) | `220` | `110 px/s` | Frontal armor plate deflects bullets (`0` dmg, metallic spark); slowly pressures chokepoints. Up close it winds up for `0.6s`, then slams a `92px` ring. | **Step out of the ring** during the wind-up, then circle behind while it recovers for `1.3s` to shred its glowing Cyan Core (`2.5x` weakpoint dmg). Or break the plate with `16` frontal shots. |
+
+### Enemy Reactions
+Enemies answer to where and when they are hit. Every reaction reads at a glance, needs no extra input and pays off in crowd control.
+
+| Trigger | Reaction |
+|---|---|
+| Swarmer hit dead center | Driven straight back for a moment |
+| Swarmer clipped on its side | Spins out sideways, stunned for `0.45s` |
+| Enemy shot dead | The body knocks over `1` Swarmer behind it (`2` when Overcharged) for `0.45s` |
+| Swarmer on fire | Runs `20%` faster but flails from side to side |
+| Light enemy thrown into a wall or cover | Slams and lies stunned for `0.8s` |
+| A Special dies, or `12` enemies die within `0.6s` | Swarmers within `330px` panic and flee for `1s`, marked with a "!". At most once every `12s` |
+
+Specials each have a moment to punish. It shows a callout and pays bonus score, multiplied by Overdrive and floor:
+
+| Callout | How | Effect | Points |
+|---|---|---|---|
+| **Swatted** | Hit a Pouncer twice during its lunge | It crashes, stunned for `1.4s`, and topples Swarmers in its path | `30` |
+| **Mid-Air Kill** | Kill a Pouncer during its lunge or crash | Brief slow motion | `75` |
+| **Sac Burst** | Kill a Spitter while it charges | Explodes for `40` damage within `110px`, rising with the floor | `50` |
+| **Armor Broken** | Stop `16` shots on a Bulwark's plate, which cracks as it weakens | Stunned for `1.3s`, then `1.7x` faster with no frontal armor | `50` |
 
 ### Endless Floor Scaling Formula
 For Sector Floor $F \ge 1$:
-- **Enemy HP Multiplier**: $1 + 0.20 \times (F - 1) + 0.045 \times (F - 1)^2$
-- **Enemy Damage Multiplier**: $1 + 0.10 \times (F - 1)$
+- **Enemy HP Multiplier**: $1 + 0.20 \times (F - 1) + 0.065 \times (F - 1)^2$
+- **Enemy Damage Multiplier**: $1 + 0.16 \times (F - 1)$
 - **AI Director Threat Budget**: $100 \times (1 + 0.36 \times (F - 1))$
 - **Special Spawn Cap**: $\min(2 + \lfloor F / 2 \rfloor,\; 8)$ simultaneous Specials
 - **Leaderboard Score Multiplier**: $1.0 + 0.25 \times (F - 1)$
