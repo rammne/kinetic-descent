@@ -498,15 +498,15 @@ func test_crystal_can_be_shot() -> void:
 
 
 func test_floor_scaling() -> void:
-	check_near(RunState.get_enemy_hp_multiplier(5), 2.52, "enemy HP climbs faster every floor")
+	check_near(RunState.get_enemy_hp_multiplier(5), 2.84, "enemy HP climbs faster every floor")
 	check_near(RunState.get_threat_budget(5), 244.0, "threat budget +36% per floor")
 	check_eq([RunState.get_special_spawn_cap(1), RunState.get_special_spawn_cap(4), RunState.get_special_spawn_cap(20)], [2, 4, 8], "special cap")
 	var director := AIDirector.new()
 	add_child(director)
 	director.configure_for_floor(ArenaGenerator.generate_layout(1, 5), 5, RunState.make_stream_rng(1, 5))
 	var enemy := director.request_spawn(&"swarmer", Vector2.ZERO) as EnemyBase
-	check_near(enemy.max_hp, 16.0 * 2.52, "spawned enemy uses floor HP")
-	check_near(enemy.damage_multiplier, 1.4, "and hits 10% harder per floor")
+	check_near(enemy.max_hp, 16.0 * 2.84, "spawned enemy uses floor HP")
+	check_near(enemy.damage_multiplier, 1.64, "and hits 16% harder per floor")
 	check_near(RunState.get_enemy_hp_multiplier(1) * RunState.get_enemy_damage_multiplier(1), 1.0, "floor 1 is unscaled")
 
 
