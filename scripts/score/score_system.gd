@@ -4,6 +4,13 @@ extends Node
 
 const ACTIVE_RELOAD_BONUS: int = 50
 const OBJECTIVE_BONUS: float = 500.0
+## Paid on top of the kill for punishing a Special at the right moment.
+const TRICK_SHOT_POINTS: Dictionary = {
+	&"swat": 30,
+	&"midair_kill": 75,
+	&"sac_burst": 50,
+	&"plate_break": 50,
+}
 
 var kills: int = 0
 var best_reload_streak: int = 0
@@ -16,6 +23,7 @@ func _ready() -> void:
 	EventBus.run_started.connect(_on_run_started)
 	EventBus.enemy_died.connect(_on_enemy_died)
 	EventBus.active_reload_triggered.connect(_on_active_reload_triggered)
+	EventBus.trick_shot.connect(_on_trick_shot)
 	EventBus.objective_completed.connect(_on_objective_completed)
 	EventBus.player_died.connect(_on_player_died)
 
@@ -60,6 +68,10 @@ func _on_active_reload_triggered(result: StringName) -> void:
 		return
 	best_reload_streak = maxi(best_reload_streak, RunState.reload_streak)
 	_add_score(ACTIVE_RELOAD_BONUS, &"active_reload")
+
+
+func _on_trick_shot(kind: StringName, _position: Vector2) -> void:
+	_add_score(kill_points(TRICK_SHOT_POINTS[kind], RunState.overdrive_multiplier, RunState.get_floor_score_multiplier()), &"trick_shot")
 
 
 func _on_objective_completed(_type: StringName) -> void:

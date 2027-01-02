@@ -54,6 +54,8 @@ func _draw() -> void:
 			continue
 		if enemy.burn_timer > 0.0:
 			_add_fire(enemy)
+		if enemy is Swarmer and (enemy as Swarmer).panic_timer > 0.0:
+			_add_fright(enemy)
 	if not _points.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), JuiceManager.get_sequence(_points.size()), _points, _colors)
 
@@ -73,6 +75,15 @@ func _add_fire(enemy: EnemyBase) -> void:
 		var half := Vector2(radius * 0.38, 0.0)
 		_add(base - half, base + half, tip, JuiceManager.COLOR_EMBER if i != 1 else JuiceManager.COLOR_FIRE)
 		_add(base - half * 0.5, base + half * 0.5, base.lerp(tip, 0.55), Color.WHITE if i == 1 else JuiceManager.COLOR_FIRE)
+
+
+## A shaking exclamation mark over anyone running away.
+func _add_fright(enemy: EnemyBase) -> void:
+	var at: Vector2 = enemy.global_position + Vector2(sin(_time * 45.0 + float(enemy.get_instance_id() % 7)) * 1.5, -enemy.get_body_radius() - 8.0)
+	for layer: Array in [[2.0, INK], [0.0, Color.WHITE]]:
+		var grow: float = layer[0]
+		_add(at + Vector2(-3.5 - grow, -16.0 - grow), at + Vector2(3.5 + grow, -16.0 - grow), at + Vector2(0.0, -3.0 + grow), layer[1])
+		_add(at + Vector2(-2.5 - grow, 0.0), at + Vector2(2.5 + grow, 0.0), at + Vector2(0.0, 4.0 + grow), layer[1])
 
 
 func _add_wire(from: Vector2, to: Vector2) -> void:
