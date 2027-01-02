@@ -3,8 +3,73 @@
 > **Working Title**: Kinetic Descent  
 > **Genre**: 2D Top-Down Mobile Horde-Action / Arcade Roguelite  
 > **Inspirations**: *Left 4 Dead 2* (AI Director, Special Infected), *Deep Rock Galactic* (Swarm Pacing, Weapon Overclocks, Descent/Extraction Tension), *Geometry Wars* / *Ultrakill* (Minimalist Visual Clarity, High-Skill Dopamine Juice)  
-> **Engine & Target**: Godot 4.8 (`gl_compatibility` renderer) — Android / iOS (Landscape 16:9+), with full Desktop Mouse/Keyboard support for rapid testing  
+> **Engine & Target**: Godot 4.8 (`gl_compatibility` renderer) — mobile first (landscape 16:9+), playable in phone and desktop browsers, with full mouse and keyboard support  
 > **Mode**: Pure Solo Lone-Wolf — Endless & Daily Seeded Leaderboards  
+
+---
+
+## 0. Direction Lock (Read Before Changing Anything)
+
+**The game in one sentence**: shoot, run, land the reload, and watch one kill tear through a whole horde.
+
+This document describes the game as it is meant to be. Anyone changing the game, human or AI, follows these rules.
+
+### 0.1 How to Use This Document
+1. **Read this section and the sections you are about to touch** before writing code.
+2. **This document outranks** `VERTICAL_SLICES.md`, issue text, code comments and older branches. Where they disagree, follow this one. `VERTICAL_SLICES.md` is the original build plan, not the current design.
+3. **Ask the project owner first** before adding, removing or replacing a mechanic, input, enemy, Overclock, objective or currency, or changing anything in 0.2. Bug fixes and tuning inside the existing rules need no approval.
+4. **Do not fill gaps with guesses.** If this document does not cover something, ask, then write the answer here.
+5. **Update this document in the same pull request** as any change to behavior or numbers. If code and document disagree, report it instead of quietly picking one.
+6. **The roadmap (section 11) is a list of ideas, not approved work.**
+
+### 0.2 Rules That Do Not Bend
+
+| Area | Rule |
+|---|---|
+| **Inputs** | Three only: Move, Attack (hold, drag to aim) and Reload. No other combat button, gesture, combo or manual ability. New power triggers from shooting, killing, moving or landing a reload |
+| **Aiming** | Aim is always independent of movement, so the player can retreat while shooting behind |
+| **Active Reload** | The central skill. Pressing Attack in the sweet spot always works. New mechanics may reward it, but never make it slower, rarer or automatic |
+| **The fantasy** | Mowing down large hordes. Many weak enemies beat a few spongy ones |
+| **Overclocks** | Simple, automatic and visible. Kills or landed reloads set something off. One sentence explains it |
+| **Fairness** | No effect the player triggers may move enemies toward the ship or make the player take more damage |
+| **Reactions** | Enemies answer to where and when they are hit. New enemies need a reaction and a moment to punish |
+| **Mobile first** | Anything important sits near the ship and reads on a phone. Nothing relies on hover, a cursor or a keyboard |
+| **Health** | No healing during a run, and no permanent power upgrades between runs |
+| **Look** | Hard-edged, inked, solid shapes. Broken bodies leave debris. No paint or blood marks, soft glows, blurs or slow fades |
+| **Flow** | No downtime, cutscenes or tutorial screens that stop play. Only the draft and the menus pause the game |
+| **Fair competition** | Everything seeded stays seeded, so a Daily run gives everyone the same arenas, objectives and draft rolls |
+
+### 0.3 Test for a New Idea
+Build it only if every answer is yes:
+1. Does it work with only Move, Attack and Reload?
+2. Does it make killing hordes more satisfying, or the reload more rewarding?
+3. Can a player understand it within a second, in the middle of a fight, on a phone?
+4. Does it have its own look **and** sound that grow with its power?
+5. Does it still read with `110` enemies on screen, without hiding the ship, the reload bar or enemy telegraphs?
+6. Does it combine with what is already there?
+
+### 0.4 Recipe: Adding an Overclock
+- One sentence, no numbers the player must track, and no new input.
+- Triggered by a kill, a landed reload, or a passive change to the gun.
+- Reaches several enemies. It should clear crowds, not single targets.
+- Three levels. Level III changes how it behaves or looks, not only its damage.
+- Fuses with at least one existing Overclock.
+- Has its own color, ship part, install effect and sound. Chained sounds climb in pitch.
+- Kills it makes count toward the chain counter and can set off other Overclocks. It needs a limit that prevents endless loops.
+
+### 0.5 Recipe: Adding an Enemy
+- Unique silhouette and color, readable in under `100ms`.
+- A telegraph of at least `0.5s` before any heavy attack.
+- Can be beaten with movement and shooting alone.
+- Has a reaction to being shot and one moment to punish, with a callout and a score bonus.
+- Breaks into its own debris.
+- Its damage uses the floor's damage multiplier.
+
+### 0.6 Done Means
+- All automated tests pass, and new behavior has a test.
+- Checked at a phone-shaped resolution with touch controls.
+- Difficulty compared with the previous version whenever player power or enemies change.
+- No drop in frame rate in the largest fights. Target: `60 FPS` on a phone.
 
 ---
 
@@ -17,7 +82,7 @@ Drop into compact, procedurally generated subterranean arenas where a condition-
 1. **Skill Expression Over Stat Grind**: Every run starts on equal footing. Top leaderboard ranks come from mastering Active Reload timing, positioning, and Overclock synergies—never from grinding `+50% HP` meta upgrades.
 2. **Zero Dead Time**: No long corridors between fights. Objectives spawn *inside* the active arena, triggering immediate Crescendo surges and opening the Descent Portal to the next floor.
 3. **AI-Directed Tension (L4D2 / DRG DNA)**: Combat breathes through an adaptive `BUILD_UP → PEAK_HORDE → RELAX / CRESCENDO` rhythm, spawning counter-play Specials based on player behavior (camping, kiting, chokepoint holding).
-4. **Minimalist Geometry, Maximalist Juice**: Zero 2D sprite bottleneck. Ultra-readable geometric silhouettes (`Polygon2D` + shaders) carry 100% of the visual budget in tactile game feel: hitstop, 1-frame impact flashes, directional camera kick, persistent battle scars, and pitch-escalating audio.
+4. **Minimalist Geometry, Maximalist Juice**: Zero 2D sprite bottleneck. Ultra-readable geometric silhouettes (`Polygon2D` + shaders) carry 100% of the visual budget in tactile game feel: hitstop, held impact frames, directional camera kick, debris that stays on the floor, and pitch-escalating audio.
 
 ---
 
@@ -43,8 +108,8 @@ flowchart LR
 
     subgraph Meta["Run-to-Run Loop"]
         Die["Run Ends"] --> Board["Submit Score (Endless / Daily Seed)"]
-        Board --> Unlock["Unlock New Starting Weapons / Sidegrades"]
-        Unlock --> Retry["Instant 1-Tap Restart"]
+        Board --> Best["Beat Your Best Floor, Score & Streak"]
+        Best --> Retry["Instant 1-Tap Restart"]
     end
 ```
 
@@ -60,6 +125,12 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 | **Aim & Shoot** | Large Attack button (bottom-right; anywhere free on the right half works). Hold to fire where the ship faces, drag to aim anywhere, independent of movement | Mouse cursor + `LMB` | Precision 360° aiming & firing |
 | **Active Reload** | Contextual thumb button (pulses when mag ≤ 50% or reloading), or press Attack in the sweet spot | `R` (start) · `R` or `LMB` (sweet-spot) | Triggers reload / hits Active Reload sweet-spot, which also releases the Shockwave |
 
+### Control Details
+- **Sticks**: The move stick appears wherever the left thumb lands on the left half. Attack aims once it is dragged past `22%` of its radius; letting go of the drag returns aim to the movement direction.
+- **Keyboard Reload**: `R` starts a reload and also counts as the sweet-spot press.
+- **Portrait phones** show a prompt to turn the phone sideways.
+- **Menu toggles**: Touch Aim Assist, Screen Flashes, Vibration.
+
 ### Mobile Input Forgiveness (Skill-Friendly, Never Frustrating)
 - **Clear View**: On touch the camera ignores the arena walls and zooms in `1.2x`, so the ship stays centered between the thumbs.
 - **Aim Assist (Subtle, Toggleable)**: Light magnetic snapping (`±6°`) toward enemy centers only on touch input; disabled for mouse.
@@ -70,6 +141,8 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 
 ### 4.1 Player Baseline Metrics
 - **Max HP**: `100` (4 discrete armor/HP segments of 25 HP; clear audio/visual break per segment). Losing a segment releases the Armor Shockwave (see 4.2).
+- **No healing**: lost HP stays lost until the run ends, on every floor.
+- **Losing a segment** never costs Overclocks, ammo or the reload streak.
 - **Base Move Speed**: `260 px/s` (scales up to `300 px/s` at Overdrive `5.0x`).
 
 ### 4.2 Reload Shockwave
@@ -97,13 +170,18 @@ Designed for **landscape two-thumb mobile play** with zero finger gymnastics, pl
 ### 4.4 Overdrive Multiplier (`1.0x` → `5.0x`)
 Overdrive is the heartbeat of both combat power and leaderboard scoring.
 
-| Tier | Multiplier | Move Speed | Audio / Visual Escalation | How to Build / Lose |
-|---|---|---|---|---|
-| **T1 — Cold** | `1.0x` | `+0%` | Clean base mix, minimal bloom | Starting state |
-| **T2 — Warm** | `2.0x` | `+4%` | Hi-hat pulse enters, subtle weapon trails | `+0.05x` per Swarmer kill, `+0.35x` per Special kill |
-| **T3 — Charged** | `3.0x` | `+8%` | Bassline intensifies | `+0.50x` per Active Reload |
-| **T4 — Surge** | `4.0x` | `+12%` | Dynamic glow boost, louder/punchier gunfire | Chained Active Reloads and Special kills |
-| **T5 — OVERDRIVE** | `5.0x` | `+15%` | Max bloom, chromatic edge pulse, pitch-peaked kill chimes | **Decay**: Starts after `3.5s` without damage/kill. **Hit Penalty**: Taking damage drops 1 full tier (`-1.0x`). |
+| Tier | Multiplier | Move Speed |
+|---|---|---|
+| **T1 — Cold** | `1.0x` | `+0%` |
+| **T2 — Warm** | `2.0x` | `+4%` |
+| **T3 — Charged** | `3.0x` | `+8%` |
+| **T4 — Surge** | `4.0x` | `+12%` |
+| **T5 — OVERDRIVE** | `5.0x` | `+15%` |
+
+- **Build**: `+0.05x` per Swarmer kill, `+0.35x` per Special kill, `+0.50x` per landed Active Reload.
+- **Lose**: Taking damage costs a full tier (`-1.0x`). After `3.5s` without dealing damage or killing, it drains by `0.35x` per second.
+- **Carries over** between floors.
+- **Escalation**: Each tier starts the kill chimes one step higher on the scale and raises the glow (`0.3 → 0.6`). T5 adds crimson brackets in the screen corners.
 
 ---
 
@@ -115,6 +193,8 @@ Overdrive is the heartbeat of both combat power and leaderboard scoring.
 
 ### 5.2 MVP Weapon Overclocks (10 Transformative Mods)
 Drafted `1-of-3` upon completing each floor's Micro-Objective. Inspired by DRG Overclocks—each visibly changes how you play rather than adding boring `+5% damage`.
+
+**Combining**: fire-rate bonuses multiply and pierce bonuses add, so draft order never matters. The draft comes from the run's seed: the same seed and the same picks always offer the same cards.
 
 **Design rule**: kills set something off. Chains ripple from enemy to enemy, and their sounds climb in pitch link by link.
 
@@ -170,6 +250,18 @@ Every enemy uses a distinct **shape + color + telegraph** so players can read a 
 | **Spitter** *(Acid)* | Pulsing Hexagon (`#7CFC00` Acid Green) | `65` | `135 px/s` | Maintains distance; **charges glowing core for 0.6s**, fires lobbed acid orb leaving a `4s` DoT pool. | **Keep moving so the orb misses**, then push in and shoot it during its `1.9s` recovery. Killing it while it charges bursts its sac on its neighbors. |
 | **Bulwark** *(Charger/Praetorian)* | Heavy Octagon (`#8A2BE2` Violet + `#00F5FF` Cyan Rear Core) | `220` | `110 px/s` | Frontal armor plate deflects bullets (`0` dmg, metallic spark); slowly pressures chokepoints. Up close it winds up for `0.6s`, then slams a `92px` ring. | **Step out of the ring** during the wind-up, then circle behind while it recovers for `1.3s` to shred its glowing Cyan Core (`2.5x` weakpoint dmg). Or break the plate with `16` frontal shots. |
 
+### Attack Details (Floor 1)
+| Enemy | Attack | Damage | Timing and reach |
+|---|---|---|---|
+| **Swarmer** | Bite on contact | `7` | Once every `0.8s`, within `28px` |
+| **Pouncer** | Lunge | `20` | Starts within `220px` with a clear line; lunges for `0.35s`; hits once |
+| **Spitter** | Acid orb | `14` | Keeps `240–400px` away and only charges on screen; orb flies at `400 px/s` |
+| **Spitter** | Acid pool | `6` per tick | `58px` radius, `4s`, a tick every `0.75s`, the first after `0.35s` |
+| **Bulwark** | Ground slam | `25` | Starts within `70px`; hits within `92px` once the ring has finished expanding |
+
+- All enemies are harmless for `0.8s` after spawning. Acid pools do not scale with the floor; every other attack does.
+- Enemies push apart by steering and never block each other physically. They follow the navmesh around cover.
+
 ### Enemy Reactions
 Enemies answer to where and when they are hit. Every reaction reads at a glance, needs no extra input and pays off in crowd control.
 
@@ -207,6 +299,9 @@ The `AIDirector` prevents flat, predictable wave spawning by evaluating a real-t
 
 $$S = 0.35 \cdot (1 - \text{HP\%}) + 0.25 \cdot \text{RecentDmg} + 0.25 \cdot \text{NearbyThreat} + 0.15 \cdot (1 - \text{Ammo\%})$$
 
+- **RecentDmg**: damage taken in the last `4s`, full at `50`.
+- **NearbyThreat**: enemies within `280px`, where a Special counts as `2.5`, full at `20`.
+
 ### Pacing State Machine
 ```mermaid
 stateDiagram-v2
@@ -219,11 +314,27 @@ stateDiagram-v2
     CRESCENDO --> RELAX : Objective cleared & Descent Portal opens
 ```
 
+### Pacing Values
+Intensity rises evenly from Floor 1 to Floor 10, then stays there. The threat budget, enemy HP and damage keep climbing.
+
+| Value | Floor 1 | Floor 10+ |
+|---|---|---|
+| Build-up length | `12s` | `7.2s` |
+| Build-up trickle | `5` Swarmers every `3.5s` | `15` every `2.1s` |
+| Horde pack | `12–20` every `1.6s` | `26–44` every `1s` |
+| Chance of a Special per horde wave | `45%` | `80%` |
+| Crescendo wave | every `2s` | every `1.2s` |
+
+- **Threat cost**: Swarmer `2.5`, Pouncer `20`, Spitter `20`, Bulwark `35`.
+- **Crescendo** refills `7%` of the budget per second and ignores stress until the objective is done.
+- **Limit**: at most `110` enemies alive.
+- **Entrances**: enemies enter at least `420px` from the player. Packs of `12` use two entrances, packs of `20` use three.
+
 ### Condition-Driven Special Selection
-Instead of pure random rolls, the Director inspects player telemetry over the last `6s`:
+Instead of pure random rolls, the Director inspects player telemetry over the last `6s`. Each Special has a base weight of `1`, and the matching behavior adds `8`:
 - **Player stayed within a `180px` radius (Camping)** → High weight for **Spitter** (forces relocation with acid pools).
-- **Player moving fast with low Stress (`S < 0.35`)** → High weight for **Pouncer** (tests reflex sidestepping).
-- **Player holding a narrow chokepoint with high kills/sec** → High weight for **Bulwark** (pushes through gunfire, forcing a flanking run).
+- **Player moving fast (average `180 px/s` or more) with low Stress (`S < 0.35`)** → High weight for **Pouncer** (tests reflex sidestepping).
+- **Player holding a narrow chokepoint with at least `1` kill per second** (takes priority over camping) → High weight for **Bulwark** (pushes through gunfire, forcing a flanking run).
 
 ---
 
@@ -231,21 +342,23 @@ Instead of pure random rolls, the Director inspects player telemetry over the la
 
 ### 8.1 Seeded Procedural Generator (`28 × 18` Tiles)
 - Uses a dedicated `RandomNumberGenerator` seeded from `run_seed ^ (floor_index * 2654435761)` so **Daily Seeded Runs** generate identical floors, hazards, and Overclock drafts for every player worldwide.
+- **Size**: `1792 × 1152 px`, `64px` tiles, `8` enemy entrances. The `4 × 4` tiles at the center stay clear for the player and the portal.
+- **Separate seeds**: arenas, objectives, drafts and the Director each use their own seeded stream, so what happens in a fight never changes the next floor.
 - **Structural Invariants** (validated after generation):
   1. **Zero Dead-End Traps**: Every carved room/alcove connects to at least 2 flanking loops.
   2. **Readable Sightlines**: Central arena keeps at least `35%` open maneuver space.
   3. **Destructible Cover**: `6–10` low-HP geometric pillars (`80 HP`) that crack and shatter under crossfire, dynamically changing arena flow mid-fight.
-  4. **Hazard Nodes**: `2–3` volatile amber diamond canisters per floor; shooting them, or a blast knocking an enemy into them, triggers a high-knockback chain explosion.
+  4. **Hazard Nodes**: `2–3` volatile amber diamond canisters per floor; shooting them, or a blast knocking an enemy into them, triggers a high-knockback chain explosion (`25 HP`, `180px` radius, `85` damage, `45` to cover).
   5. **NavMesh Baking**: Runtime `NavigationRegion2D` updates whenever destructible pillars shatter.
 
 ### 8.2 In-Arena Micro-Objectives (Zero Walking Downtime)
 After `25s` of combat on a floor (or `50` kills), an in-arena objective activates with a bold geometric waypoint:
 1. **Charge Beacon**: A pulsing cyan circle (`140px` radius) spawns in a contested lane. Standing inside fills the ring in `8s` (pauses if you kite out) while the AI Director enters `CRESCENDO`.
-2. **Shatter Nodes**: `3` shielded resonance crystals spawn around the arena. Breaking all 3 completes the objective; each destroyed crystal releases a shockwave that stuns nearby Swarmers.
+2. **Shatter Nodes**: `3` shielded resonance crystals spawn around the arena. Breaking all 3 completes the objective; each destroyed crystal (`90 HP`) releases a shockwave that stuns Swarmers within `220px` for `1.5s`.
 
 **Completion Payoff**:
-- Immediate slow-mo pulse + arena shockwave clearing minor projectiles.
-- **Overclock Draft** (`1-of-3` modal, game paused).
+- Immediate slow-mo pulse + arena shockwave clearing enemy projectiles and acid pools.
+- **Overclock Draft** (`1-of-3` modal, game paused). Skipped once every Overclock is at level III.
 - **Descent Portal** opens in the center: step in immediately to descend to Floor $F+1$, or stay a few extra seconds to farm stragglers for Overdrive carry-over (Overdrive carries between floors!).
 
 ---
@@ -272,6 +385,11 @@ Because the game uses **minimalist geometric shapes**, *game feel* is a first-cl
 | **Swarmer Kill** | `0ms` | No | `2px` | The body breaks apart along the killing shot, and the pieces stay on the floor | Pitch-escalating chime (scales with combo) |
 | **Active Reload Hit** | `20ms` | Subtle cyan flash | `3px` | Zoom punch (`1.0 → 1.03`) | Sharp metallic *clack-zing!*, rising in pitch with the streak |
 | **Reload Shockwave** | `28–50ms`, by enemies hit | Two held poses on reaching a x5 streak | `5–9px` | White ring out to its full reach with a cyan inner ring, contact stars and squashed bodies | Low thump under the reload sound |
+| **Armor Shockwave** | `80ms` | Two held poses in crimson | `12px` | White and crimson rings out to its full reach, armor plating flying off the ship | Shatter over a low boom |
+| **Wall Slam** | `0ms` | No | `3px` | Contact star and sparks off the wall | Percussive knock |
+| **Pouncer Swatted** | `45ms` | No | `6px` | White star, then a spinning crash through Swarmers | Deep hit |
+| **Plate Broken** | `45ms` | No | `8px` | The plate shatters and its pieces stay on the floor, violet ring | Low shatter + metal ring |
+| **Panic** | `0ms` | No | — | Orange ring, and a shaking "!" over everyone fleeing | — |
 | **Last 5 Rounds** | — | — | — | Ammo pips under the ship stand taller, orange then crimson, with a count | Tick rising in pitch, low clunk when dry |
 | **Elite / Special Kill** | `40ms` | One held pose in the Special's color | `7px` | The body breaks into larger pieces that stay on the floor | Deep synth crunch + Overdrive swell |
 | **Overclock Installed** | Slow motion | Two held poses at level III | `7–11px` | A burst in the Overclock's color, its own power thrown outward, and the part locking onto the ship | Suction, two latches, then a slam with a power chord |
@@ -290,7 +408,9 @@ Because the game uses **minimalist geometric shapes**, *game feel* is a first-cl
 ### Score Formula
 $$\text{Kill Points} = \text{BaseEnemyValue} \times \text{OverdriveMultiplier} \times \text{FloorMultiplier}$$
 - **Swarmer**: `5 pts` | **Pouncer / Spitter**: `75 pts` | **Bulwark**: `150 pts`
-- **Style Bonuses**: Active Reload (`+50`), Objective Cleared (`+500 × FloorMult`).
+- **Style Bonuses**: Active Reload (`+50`), Objective Cleared (`+500 × FloorMult`), and the Special callouts in section 6 (`30–75 × Overdrive × FloorMult`).
+
+- **Floor Multiplier**: $1.0 + 0.25 \times (F - 1)$
 
 ### Leaderboard Modes
 1. **Endless Mode**: Random seed per run; tracks highest score, deepest floor, and longest Active Reload streak.
@@ -304,6 +424,8 @@ $$\text{Kill Points} = \text{BaseEnemyValue} \times \text{OverdriveMultiplier} \
 
 ## 11. MVP Scope vs. Post-MVP Roadmap
 
+The right column holds ideas. Each one needs the project owner's approval and must pass the test in 0.3 before work starts.
+
 | Feature Area | MVP Vertical Slice (Phase 1) | Post-MVP Expansion (Phase 2+) |
 |---|---|---|
 | **Weapons** | 1 (Pulse Carbine) | 4+ unlockable sidegrades (Breach Shotgun, Rail-Lance, Arc SMG) |
@@ -311,4 +433,51 @@ $$\text{Kill Points} = \text{BaseEnemyValue} \times \text{OverdriveMultiplier} \
 | **Enemies** | 4 (Swarmer, Pouncer, Spitter, Bulwark) | Boss Sectors every 5 floors, Puller (Smoker), Detonator (Bulk Detonator) |
 | **Objectives** | 2 (Charge Beacon, Shatter Nodes) | Escort Core, Fuse Overload, Cursed Mutator Floors |
 | **Leaderboards** | Local Endless + Daily Seed | Global Online Leaderboards + Friend Ranks + Daily Medals |
-| **Audio** | Procedural/retro-synth SFX + dynamic layers | Adaptive multi-stem electronic/industrial soundtrack |
+| **Audio** | Procedural retro-synth SFX from `tools/generate_sfx.py`, tuned to D minor. No music | Adaptive multi-stem electronic/industrial soundtrack |
+
+---
+
+## 12. Technical Ground Rules
+
+- **Engine**: Godot `4.8`, `gl_compatibility` renderer, typed GDScript with tabs.
+- **Systems talk through `EventBus` signals**, not hardcoded scene paths.
+- **All hitstop, shake, particles, flashes and sounds go through `JuiceManager`**, which enforces the limits in section 9.
+- **Randomness**: gameplay that must match on a Daily run uses `RunState.make_stream_rng()`. Visual randomness uses a separate generator.
+- **Performance**: crowd effects are drawn in batches, and every effect, debris piece and projectile type has a maximum count. Never add one node per enemy per effect.
+- **Mobile check**: touch events must never count as mouse clicks.
+
+### Where Each Rule Lives
+
+| Topic | Code |
+|---|---|
+| Inputs and touch buttons | `scripts/player/player.gd`, `scripts/ui/touch_controls.gd` |
+| Gun and Active Reload | `scripts/combat/weapon_pulse_carbine.gd` |
+| Magazine and reload bar | `scripts/ui/reticle.gd` |
+| Shockwaves and armor | `scripts/player/player.gd` |
+| Overdrive | `scripts/combat/overdrive_system.gd` |
+| Floor scaling and reload streak | `scripts/autoload/run_state.gd` |
+| Overclocks, draft and fusions | `scripts/overclocks/` |
+| Enemies, reactions and panic | `scripts/enemies/` |
+| Director | `scripts/director/` |
+| Arena | `scripts/arena/` |
+| Objectives and portal | `scripts/objectives/` |
+| Score and bonuses | `scripts/score/score_system.gd` |
+| Effects and sounds | `scripts/autoload/juice_manager.gd`, `tools/generate_sfx.py` |
+| Tests | `tests/` |
+
+---
+
+## 13. Glossary
+
+| Term | Meaning |
+|---|---|
+| **Special** | Pouncer, Spitter or Bulwark |
+| **Sweet spot** | The short window in a reload that triggers the Active Reload |
+| **Overcharged** | The `3s` of stronger rounds after a landed Active Reload |
+| **Streak** | Active Reloads landed in a row |
+| **Segment** | One of the four `25 HP` armor bars |
+| **Fusion** | The bonus from owning both Overclocks of a pair |
+| **Chain** | Kills made by Overclocks in quick succession |
+| **Rout / Panic** | Swarmers fleeing after a Special or a crowd dies |
+| **Debris** | The broken pieces of a body that stay on the floor |
+| **Impact frame** | A held two-tone picture of the whole screen on the biggest hits |
