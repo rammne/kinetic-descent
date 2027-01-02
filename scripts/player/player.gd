@@ -18,6 +18,9 @@ const SHOCKWAVE_DISTANCE: float = 130.0
 const SHOCKWAVE_STREAK_STEP: float = 15.0
 ## Shorter than emptying any magazine, so only tapping out one-shot reloads can run into it.
 const SHOCKWAVE_COOLDOWN: float = 1.5
+## Losing an armor segment sets off a bigger one on its own, as an emergency way out.
+const ARMOR_WAVE_RADIUS: float = 190.0
+const ARMOR_WAVE_DISTANCE: float = 150.0
 const RECOIL_PIXELS: float = 4.0
 const RECOIL_RECOVERY: float = 14.0
 
@@ -174,6 +177,7 @@ func get_effective_move_speed() -> float:
 func take_damage(amount: float, source_position: Vector2 = Vector2.ZERO) -> void:
 	if is_dead or amount <= 0.0:
 		return
+	var segments_before: int = _count_segments()
 	current_hp = maxf(current_hp - amount, 0.0)
 	EventBus.player_damaged.emit(amount, current_hp, max_hp, source_position)
 	# OverdriveSystem listens to EventBus.player_damaged as the single source of truth.
@@ -187,6 +191,13 @@ func take_damage(amount: float, source_position: Vector2 = Vector2.ZERO) -> void
 		EventBus.player_died.emit()
 		# JuiceManager has just broken the ship into pieces.
 		visible = false
+	elif _count_segments() < segments_before:
+		var thrown: Array[EnemyBase] = _throw_back_enemies(ARMOR_WAVE_RADIUS, ARMOR_WAVE_DISTANCE)
+		JuiceManager.trigger_armor_shockwave(global_position, ARMOR_WAVE_RADIUS, thrown)
+
+
+func _count_segments() -> int:
+	return ceili(current_hp / armor_segment_size)
 
 
 func _on_active_reload_triggered(result: StringName) -> void:
@@ -195,12 +206,17 @@ func _on_active_reload_triggered(result: StringName) -> void:
 	_shockwave_cooldown_timer = SHOCKWAVE_COOLDOWN
 	var bonus: float = SHOCKWAVE_STREAK_STEP * float(RunState.get_reload_streak_bonus())
 	var radius: float = SHOCKWAVE_RADIUS + bonus
+	var targets: Array[EnemyBase] = _throw_back_enemies(radius, SHOCKWAVE_DISTANCE + bonus)
+	JuiceManager.trigger_reload_shockwave(global_position, radius, targets)
+
+
+func _throw_back_enemies(radius: float, distance: float) -> Array[EnemyBase]:
 	# Launch speed that decelerates to a stop after exactly the push distance.
-	var speed: float = sqrt(2.0 * EnemyBase.KNOCKBACK_DECEL * (SHOCKWAVE_DISTANCE + bonus))
+	var speed: float = sqrt(2.0 * EnemyBase.KNOCKBACK_DECEL * distance)
 	var targets: Array[EnemyBase] = CombatUtils.get_enemies_in_radius(get_tree(), global_position, radius)
 	for enemy: EnemyBase in targets:
 		enemy.apply_knockback(global_position.direction_to(enemy.global_position) * speed)
-	JuiceManager.trigger_reload_shockwave(global_position, radius, targets)
+	return targets
 
 
 func _on_weapon_fired() -> void:
