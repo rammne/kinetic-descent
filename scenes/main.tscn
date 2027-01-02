@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/arena/procedural_arena.tscn" id="2_arena"]
@@ -17,6 +17,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/reticle.tscn" id="15_reticle"]
 [ext_resource type="Script" path="res://scripts/fx/status_layer.gd" id="16_status"]
 [ext_resource type="Script" path="res://scripts/ui/power_display.gd" id="17_power"]
+[ext_resource type="Script" path="res://scripts/enemies/horde_morale.gd" id="18_morale"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 3
@@ -46,6 +47,9 @@ script = ExtResource("16_status")
 
 [node name="AIDirector" type="Node" parent="."]
 script = ExtResource("6_director")
+
+[node name="HordeMorale" type="Node" parent="."]
+script = ExtResource("18_morale")
 
 [node name="ObjectiveManager" type="Node" parent="."]
 script = ExtResource("8_objectives")
