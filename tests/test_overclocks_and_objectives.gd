@@ -5,9 +5,12 @@ const SWARMER: String = "res://scenes/enemies/swarmer.tscn"
 const BULWARK: String = "res://scenes/enemies/bulwark.tscn"
 
 
+## Swarmers here keep a round 28 HP, so retuning the horde never breaks an Overclock's own test.
 func _frozen_enemy(scene: String, at: Vector2, hp_scale: float = 10.0) -> EnemyBase:
 	var enemy := spawn(scene, at) as EnemyBase
 	enemy.set_physics_process(false)
+	if scene == SWARMER:
+		enemy.base_hp = 28.0
 	enemy.apply_floor_scaling(hp_scale)
 	return enemy
 
@@ -50,14 +53,14 @@ func test_shrapnel_burst() -> void:
 	_equip([ShrapnelBurst.new()])
 	victim.take_damage(9999.0, Vector2.RIGHT)
 	await wait_seconds(0.15)
-	check_near(behind.current_hp, 260.0, "pieces hit the enemy behind")
+	check_near(behind.current_hp, 268.0, "pieces hit the enemy behind")
 	check_near(in_front.current_hp, 280.0, "but not the one in front")
 
 
 func test_shrapnel_topples_a_line() -> void:
 	spawn_player()
 	for i: int in 5:
-		_frozen_enemy(SWARMER, Vector2(150 + i * 80, 0)).current_hp = 18.0
+		_frozen_enemy(SWARMER, Vector2(150 + i * 80, 0)).current_hp = 12.0
 	await wait_physics(2)
 	_equip([ShrapnelBurst.new()])
 	(get_tree().get_first_node_in_group(EnemyBase.GROUP_NAME) as EnemyBase).take_damage(9999.0, Vector2.RIGHT)
@@ -94,7 +97,7 @@ func test_cryo_vent() -> void:
 	check_near(near.current_hp, 250.0, "shots deal 50% more to a frozen enemy")
 	near.take_damage(9999.0)
 	await wait_seconds(0.15)
-	check_near(neighbor.current_hp, 260.0, "shatter deals 20 to neighbors")
+	check_near(neighbor.current_hp, 268.0, "shatter deals 12 to neighbors")
 	check(neighbor.freeze_timer > 0.0, "and freezes them, so the chain can go on")
 	check_near(far.freeze_timer, 0.0, "but not enemies out of reach")
 
@@ -199,7 +202,7 @@ func test_hailstorm_and_solar_well() -> void:
 	var crowd: Array[EnemyBase] = [_frozen_enemy(SWARMER, Vector2(190, 0)), _frozen_enemy(SWARMER, Vector2(200, 30))]
 	await wait_physics(2)
 	_equip([CryoVent.new(), Thunderclap.new(), Singularity.new(), Wildfire.new()])
-	for i: int in 12:
+	for i: int in 20:
 		EventBus.enemy_died.emit(null, &"swarmer", Vector2.ZERO, 10)
 	await wait_seconds(0.3)
 	check(crowd[0].freeze_timer > 0.0, "Hailstorm: lightning freezes")
@@ -218,7 +221,7 @@ func test_buzzsaw_and_cluster_rounds() -> void:
 	_equip([ShrapnelBurst.new(), KineticOverclock.new()])
 	victim.take_damage(9999.0, Vector2.RIGHT)
 	await wait_seconds(0.15)
-	check_near(distant.current_hp, 250.0, "Buzzsaw: further and harder")
+	check_near(distant.current_hp, 262.0, "Buzzsaw: further and harder")
 	RunState.active_overclocks.clear()
 	_equip([SplitterRounds.new(), VolatileShells.new()])
 	var hunted := _frozen_enemy(SWARMER, Vector2(0, 400))
@@ -272,15 +275,15 @@ func test_chain_counter_ignores_the_gun() -> void:
 	check(await wait_until(func() -> bool: return not is_instance_id_valid(victim_id), 1.0), "the shot kills")
 	check_eq(display.chain, 0, "a plain shot is not a chain")
 	var victims: Array[EnemyBase] = []
-	for i: int in 12:
+	for i: int in 20:
 		victims.append(_frozen_enemy(SWARMER, Vector2(i * 300, 900)))
 	await wait_physics(1)
 	for victim: EnemyBase in victims:
 		victim.take_damage(9999.0)
-	check_eq(display.chain, 12, "every Overclock kill counts")
-	check_eq(PowerDisplay.get_chain_tier(11), 0, "no tier yet at 11")
-	check_eq(PowerDisplay.get_chain_tier(12), 1, "12 is the first tier")
-	check_eq(PowerDisplay.get_chain_tier(60), 3, "60 is the last")
+	check_eq(display.chain, 20, "every Overclock kill counts")
+	check_eq(PowerDisplay.get_chain_tier(19), 0, "no tier yet at 19")
+	check_eq(PowerDisplay.get_chain_tier(20), 1, "20 is the first tier")
+	check_eq(PowerDisplay.get_chain_tier(100), 3, "100 is the last")
 	await wait_seconds(PowerDisplay.CHAIN_WINDOW + 0.1)
 	check_eq(display.chain, 0, "the chain ends when the kills stop")
 
@@ -379,13 +382,13 @@ func test_thunderclap_strikes_the_crowd() -> void:
 	var loner := _frozen_enemy(SWARMER, Vector2(-300, 0))
 	await wait_physics(2)
 	_equip([Thunderclap.new()])
-	for i: int in 11:
+	for i: int in 19:
 		EventBus.enemy_died.emit(null, &"swarmer", Vector2.ZERO, 10)
 	await wait_seconds(0.3)
-	check_near(crowd[0].current_hp, 280.0, "nothing before the 12th kill")
+	check_near(crowd[0].current_hp, 280.0, "nothing before the 20th kill")
 	EventBus.enemy_died.emit(null, &"swarmer", Vector2.ZERO, 10)
 	await wait_seconds(0.3)
-	check_near(crowd[0].current_hp, 220.0, "the 12th strikes the crowd")
+	check_near(crowd[0].current_hp, 220.0, "the 20th strikes the crowd")
 	check_near(loner.current_hp, 280.0, "not the loner")
 
 
@@ -394,6 +397,7 @@ func test_singularity_needs_a_full_streak() -> void:
 	var left := spawn(SWARMER, Vector2(190, 200)) as EnemyBase
 	var right := spawn(SWARMER, Vector2(190, -200)) as EnemyBase
 	for enemy: EnemyBase in [left, right]:
+		enemy.base_hp = 28.0
 		enemy.apply_floor_scaling(10.0)
 		enemy.move_speed = 0.0
 	await wait_physics(2)
@@ -466,14 +470,45 @@ func test_crystal_can_be_shot() -> void:
 
 
 func test_floor_scaling() -> void:
-	check_near(RunState.get_enemy_hp_multiplier(5), 1.64, "enemy HP +16% per floor")
-	check_near(RunState.get_threat_budget(5), 188.0, "threat budget +22% per floor")
+	check_near(RunState.get_enemy_hp_multiplier(5), 2.52, "enemy HP climbs faster every floor")
+	check_near(RunState.get_threat_budget(5), 244.0, "threat budget +36% per floor")
 	check_eq([RunState.get_special_spawn_cap(1), RunState.get_special_spawn_cap(4), RunState.get_special_spawn_cap(20)], [2, 4, 8], "special cap")
 	var director := AIDirector.new()
 	add_child(director)
 	director.configure_for_floor(ArenaGenerator.generate_layout(1, 5), 5, RunState.make_stream_rng(1, 5))
 	var enemy := director.request_spawn(&"swarmer", Vector2.ZERO) as EnemyBase
-	check_near(enemy.max_hp, 28.0 * 1.64, "spawned enemy uses floor HP")
+	check_near(enemy.max_hp, 16.0 * 2.52, "spawned enemy uses floor HP")
+	check_near(enemy.damage_multiplier, 1.4, "and hits 10% harder per floor")
+	check_near(RunState.get_enemy_hp_multiplier(1) * RunState.get_enemy_damage_multiplier(1), 1.0, "floor 1 is unscaled")
+
+
+func test_hordes_are_big_and_grow_with_depth() -> void:
+	spawn_player(Vector2(896, 576))
+	var sizes: Array[int] = []
+	for floor_index: int in [1, 10]:
+		var director := AIDirector.new()
+		add_child(director)
+		director.configure_for_floor(ArenaGenerator.generate_layout(4, floor_index), floor_index, RunState.make_stream_rng(4, floor_index))
+		director.special_spawn_cap = 0
+		director.set_state(AIDirector.PacingState.PEAK_HORDE)
+		var total: int = 0
+		for i: int in 5:
+			director._spawn_queue.clear()
+			director._budget_remaining = 9999.0
+			director._spend_horde_budget()
+			total += director._spawn_queue.size()
+		sizes.append(total)
+		director.stop()
+	check(sizes[0] >= 60 and sizes[0] <= 100, "floor 1 waves bring 12 to 20 each (got %d in 5)" % sizes[0])
+	check(sizes[1] > sizes[0] * 1.6, "floor 10 waves are far larger (got %d in 5)" % sizes[1])
+
+
+func test_crowd_spreads_out() -> void:
+	# Straddles a map cell border, where a neighbor lookup would go wrong first.
+	var pair: Array[EnemyBase] = [spawn(SWARMER, Vector2(62, 0)) as EnemyBase, spawn(SWARMER, Vector2(66, 0)) as EnemyBase]
+	await wait_seconds(0.5)
+	var gap: float = pair[0].global_position.distance_to(pair[1].global_position)
+	check(gap > 18.0, "overlapping enemies push apart (got %.1f)" % gap)
 
 
 func test_crescendo_follows_objective() -> void:
@@ -499,9 +534,9 @@ func test_full_floor_loop_in_main_scene() -> void:
 	await wait_seconds(0.3)
 	(main.get_node("AIDirector") as AIDirector).stop()
 	player.set_overdrive(3.0)
-	manager._kills = 25
+	manager._kills = 50
 	await wait_seconds(0.1)
-	check(is_instance_valid(manager._objective), "25 kills activate the objective")
+	check(is_instance_valid(manager._objective), "50 kills activate the objective")
 	manager._objective._complete()
 	var opened: bool = false
 	for _i: int in 30:
