@@ -73,7 +73,8 @@ func test_spitter_waits_until_visible() -> void:
 
 func test_floor_ramp_is_monotonic() -> void:
 	var threat: Array[float] = []
-	for floor_index: int in [1, 4, 7, 10]:
+	var floors: Array[int] = [1, 2, 3, 4, 5, 7, 10]
+	for floor_index: int in floors:
 		var total: Array[float] = [0.0]
 		var on_spawn := func(enemy: Node, archetype: StringName) -> void:
 			total[0] += AIDirector.THREAT_COSTS[archetype] * RunState.get_enemy_hp_multiplier(floor_index)
@@ -86,10 +87,11 @@ func test_floor_ramp_is_monotonic() -> void:
 		EventBus.enemy_spawned.disconnect(on_spawn)
 		threat.append(total[0])
 		await cleanup()
-	print("          threat per 40s on floors 1/4/7/10: ", threat)
+	print("          threat per 40s on floors 1/2/3/4/5/7/10: ", threat)
 	for i: int in range(1, threat.size()):
 		check(threat[i] > threat[i - 1] * 1.15, "each step is clearly harder")
-		check(threat[i] < threat[i - 1] * 3.0, "no step is a wall")
+		var per_floor: float = pow(threat[i] / threat[i - 1], 1.0 / float(floors[i] - floors[i - 1]))
+		check(per_floor < 2.0, "no floor is a wall (x%.2f at floor %d)" % [per_floor, floors[i]])
 
 
 # --- #23 ---

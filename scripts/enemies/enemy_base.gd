@@ -8,6 +8,8 @@ const KNOCKBACK_DECEL: float = 1300.0
 const SIGHT_MASK: int = 33 # world (1) + destructible (32)
 const STEER_REFRESH: float = 0.25
 const SEPARATION_REFRESH: float = 0.1
+## At least as wide as the two largest bodies touching.
+const CROWD_CELL: float = 64.0
 const SEPARATION_SPEED: float = 120.0
 const NAV_AGENT_RADIUS: float = 16.0
 const WAYPOINT_TOLERANCE: float = 5.0
@@ -28,6 +30,9 @@ const REACTION_DURATION: float = 0.22
 const REACTION_RECOIL: float = 7.0
 const REFERENCE_BODY_RADIUS: float = 12.0
 
+static var _crowd_grid: Dictionary = {}
+static var _crowd_grid_tick: int = -1
+
 @export_group("Identity")
 @export var archetype: StringName = &"swarmer"
 @export var is_special: bool = false
@@ -41,6 +46,8 @@ const REFERENCE_BODY_RADIUS: float = 12.0
 var max_hp: float = 28.0
 var current_hp: float = 28.0
 var is_dead: bool = false
+## Raised by the Director on deeper floors.
+var damage_multiplier: float = 1.0
 var stun_timer: float = 0.0
 var knocked_timer: float = 0.0
 var wired_timer: float = 0.0
@@ -287,21 +294,42 @@ func _get_status_tint() -> Color:
 
 ## Push away from overlapping neighbors, stronger the deeper the overlap.
 func _compute_separation() -> Vector2:
+	_refresh_crowd_grid(get_tree())
 	var push := Vector2.ZERO
-	for node: Node in get_tree().get_nodes_in_group(GROUP_NAME):
-		var other := node as EnemyBase
-		if other == self:
-			continue
-		var offset: Vector2 = global_position - other.global_position
-		var min_distance: float = _body_radius + other._body_radius
-		var distance_sq: float = offset.length_squared()
-		if distance_sq >= min_distance * min_distance:
-			continue
-		var distance: float = sqrt(distance_sq)
-		# Two enemies on the exact same spot need some direction to split along.
-		var away: Vector2 = offset / distance if distance > 0.01 else Vector2.from_angle(float(get_instance_id() % 64))
-		push += away * (1.0 - distance / min_distance) * 2.0
+	var cell := Vector2i((global_position / CROWD_CELL).floor())
+	for x: int in range(cell.x - 1, cell.x + 2):
+		for y: int in range(cell.y - 1, cell.y + 2):
+			for other: EnemyBase in _crowd_grid.get(Vector2i(x, y), []):
+				if other == self:
+					continue
+				var offset: Vector2 = global_position - other.global_position
+				var min_distance: float = _body_radius + other._body_radius
+				var distance_sq: float = offset.length_squared()
+				if distance_sq >= min_distance * min_distance:
+					continue
+				var distance: float = sqrt(distance_sq)
+				# Two enemies on the exact same spot need some direction to split along.
+				var away: Vector2 = offset / distance if distance > 0.01 else Vector2.from_angle(float(get_instance_id() % 64))
+				push += away * (1.0 - distance / min_distance) * 2.0
 	return push.limit_length(1.0) * SEPARATION_SPEED
+
+
+## Sorts the horde into map cells once per tick, so each enemy only looks at its own neighborhood
+## instead of at everyone.
+static func _refresh_crowd_grid(tree: SceneTree) -> void:
+	var tick: int = Engine.get_physics_frames()
+	if tick == _crowd_grid_tick:
+		return
+	_crowd_grid_tick = tick
+	_crowd_grid.clear()
+	for node: Node in tree.get_nodes_in_group(GROUP_NAME):
+		var enemy := node as EnemyBase
+		if enemy.is_dead:
+			continue
+		var cell := Vector2i((enemy.global_position / CROWD_CELL).floor())
+		if not _crowd_grid.has(cell):
+			_crowd_grid[cell] = []
+		_crowd_grid[cell].append(enemy)
 
 
 func _is_against_cover() -> bool:

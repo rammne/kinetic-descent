@@ -2,6 +2,8 @@ extends Node
 ## Holds run-level state, deterministic seeded RNG, and floor scaling formulas.
 
 const FLOOR_HASH_PRIME: int = 2654435761
+const HP_CURVE: float = 0.045
+const DAMAGE_GROWTH: float = 0.10
 ## Sweet-spot reloads in a row after which the streak bonus stops growing.
 const RELOAD_STREAK_MAX: int = 5
 
@@ -82,12 +84,18 @@ func make_stream_rng(salt: int, floor_num: int = floor_index) -> RandomNumberGen
 	return rng
 
 
+## Grows faster the deeper you go, because every floor also adds an Overclock to the build.
 func get_enemy_hp_multiplier(floor_num: int = floor_index) -> float:
-	return 1.0 + 0.16 * float(maxi(floor_num - 1, 0))
+	var depth: float = float(maxi(floor_num - 1, 0))
+	return 1.0 + 0.20 * depth + HP_CURVE * depth * depth
+
+
+func get_enemy_damage_multiplier(floor_num: int = floor_index) -> float:
+	return 1.0 + DAMAGE_GROWTH * float(maxi(floor_num - 1, 0))
 
 
 func get_threat_budget(floor_num: int = floor_index) -> float:
-	return 100.0 * (1.0 + 0.22 * float(maxi(floor_num - 1, 0)))
+	return 100.0 * (1.0 + 0.36 * float(maxi(floor_num - 1, 0)))
 
 
 func get_special_spawn_cap(floor_num: int = floor_index) -> int:

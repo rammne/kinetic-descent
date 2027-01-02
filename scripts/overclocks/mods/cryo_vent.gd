@@ -37,4 +37,4 @@ func _shatter(player: Player, position: Vector2) -> void:
 	# Frozen first, so anyone the shards finish off shatters as well.
 	for enemy: EnemyBase in CombatUtils.get_enemies_in_radius(player.get_tree(), position, radius):
 		enemy.apply_freeze(SPREAD_FREEZE_DURATION)
-	CombatUtils.explode(player.get_tree(), position, radius, scaled(20.0, 30.0, 45.0))
+	CombatUtils.explode(player.get_tree(), position, radius, scaled(12.0, 18.0, 28.0))

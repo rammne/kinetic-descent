@@ -21,7 +21,7 @@ const STATE_NAMES: Dictionary = {
 }
 
 const THREAT_COSTS: Dictionary = {
-	&"swarmer": 5.0,
+	&"swarmer": 2.5,
 	&"pouncer": 20.0,
 	&"spitter": 20.0,
 	&"bulwark": 35.0,
@@ -32,13 +32,15 @@ const SPECIAL_COUNTER_WEIGHT: float = 8.0
 const LOW_STRESS: float = 0.35
 
 const NEARBY_RADIUS: float = 280.0
-const NEARBY_THREAT_FULL: float = 10.0
+const NEARBY_THREAT_FULL: float = 20.0
 const SPECIAL_THREAT_WEIGHT: float = 2.5
 const RECENT_DAMAGE_FULL: float = 50.0
 
 const MIN_SPAWN_DISTANCE: float = 420.0
 const SPAWN_JITTER: float = 26.0
-const SPAWN_STAGGER: float = 0.07
+## A pack this big also pours in from a third entrance.
+const THIRD_ENTRANCE_PACK: int = 20
+const SPAWN_STAGGER: float = 0.035
 
 @export var eval_interval: float = 0.5
 @export var relax_duration: float = 4.5
@@ -46,13 +48,13 @@ const SPAWN_STAGGER: float = 0.07
 @export var peak_exit_stress_threshold: float = 0.85
 
 @export_group("Pacing")
-@export var max_alive_enemies: int = 60
+@export var max_alive_enemies: int = 110
 @export var build_up_duration: float = 12.0
 @export var trickle_interval: float = 3.5
-@export var trickle_pack_size: int = 3
+@export var trickle_pack_size: int = 5
 @export var horde_interval: float = 1.6
-@export var horde_pack_min: int = 6
-@export var horde_pack_max: int = 12
+@export var horde_pack_min: int = 12
+@export var horde_pack_max: int = 20
 @export var special_chance: float = 0.45
 @export var crescendo_interval: float = 2.0
 ## Share of the floor's threat budget regained per second while an objective is active.
@@ -62,7 +64,9 @@ const SPAWN_STAGGER: float = 0.07
 ## Floor on which pacing reaches full intensity. Floor 1 always uses the base values above.
 @export var ramp_end_floor: int = 10
 @export var ramp_interval_scale: float = 0.6
-@export var ramp_trickle_bonus: int = 3
+@export var ramp_trickle_bonus: int = 10
+## Hordes on the ramp's last floor are this many times larger than on floor 1.
+@export var ramp_horde_scale: float = 2.2
 @export var ramp_special_chance: float = 0.8
 
 @export_group("Enemy Scenes")
@@ -252,7 +256,7 @@ func _spend_horde_budget() -> void:
 			_budget_remaining -= THREAT_COSTS[special]
 			_queue_spawn(special, _pick_spawn_point())
 	var affordable: int = int(_budget_remaining / THREAT_COSTS[&"swarmer"])
-	var queued: int = _queue_pack(mini(_roll_int(horde_pack_min, horde_pack_max), affordable))
+	var queued: int = _queue_pack(mini(roundi(float(_roll_int(horde_pack_min, horde_pack_max)) * lerpf(1.0, ramp_horde_scale, get_intensity())), affordable))
 	_budget_remaining -= float(queued) * THREAT_COSTS[&"swarmer"]
 
 
@@ -299,6 +303,7 @@ func request_spawn(archetype: StringName, spawn_position: Vector2) -> Node:
 	enemy.position = spawn_position
 	get_parent().add_child(enemy)
 	enemy.apply_floor_scaling(RunState.get_enemy_hp_multiplier(floor_index))
+	enemy.damage_multiplier = RunState.get_enemy_damage_multiplier(floor_index)
 	EventBus.enemy_spawned.emit(enemy, archetype)
 	return enemy
 
@@ -306,10 +311,12 @@ func request_spawn(archetype: StringName, spawn_position: Vector2) -> Node:
 func _queue_pack(size: int) -> int:
 	var room: int = max_alive_enemies - _count_alive() - _spawn_queue.size()
 	var count: int = clampi(size, 0, maxi(room, 0))
-	# Larger packs split across two entrances so the player is flanked, not funneled.
+	# Larger packs split across entrances so the player is flanked, not funneled.
 	var entrances: Array[Vector2] = [_pick_spawn_point()]
 	if count >= horde_pack_min:
 		entrances.append(_pick_spawn_point(entrances[0]))
+	if count >= THIRD_ENTRANCE_PACK:
+		entrances.append(_pick_spawn_point(entrances[1]))
 	for i: int in count:
 		_queue_spawn(&"swarmer", entrances[i % entrances.size()])
 	return count

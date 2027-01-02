@@ -4,7 +4,7 @@ extends EnemyBase
 const FLANK_RANGE: float = 300.0
 const CONTACT_RADIUS: float = 28.0
 
-@export var contact_damage: float = 8.0
+@export var contact_damage: float = 5.0
 @export var attack_cooldown_duration: float = 0.8
 
 var flank_offset_deg: float = 0.0
@@ -48,5 +48,5 @@ func _try_contact_attack() -> void:
 		return
 	if global_position.distance_to(player.global_position) > CONTACT_RADIUS:
 		return
-	player.take_damage(contact_damage, global_position)
+	player.take_damage(contact_damage * damage_multiplier, global_position)
 	_attack_cooldown = attack_cooldown_duration

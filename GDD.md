@@ -98,7 +98,7 @@ Overdrive is the heartbeat of both combat power and leaderboard scoring.
 | Tier | Multiplier | Move Speed | Audio / Visual Escalation | How to Build / Lose |
 |---|---|---|---|---|
 | **T1 — Cold** | `1.0x` | `+0%` | Clean base mix, minimal bloom | Starting state |
-| **T2 — Warm** | `2.0x` | `+4%` | Hi-hat pulse enters, subtle weapon trails | `+0.10x` per Swarmer kill, `+0.35x` per Special kill |
+| **T2 — Warm** | `2.0x` | `+4%` | Hi-hat pulse enters, subtle weapon trails | `+0.05x` per Swarmer kill, `+0.35x` per Special kill |
 | **T3 — Charged** | `3.0x` | `+8%` | Bassline intensifies | `+0.50x` per Active Reload |
 | **T4 — Surge** | `4.0x` | `+12%` | Dynamic glow boost, louder/punchier gunfire | Chained Active Reloads and Special kills |
 | **T5 — OVERDRIVE** | `5.0x` | `+15%` | Max bloom, chromatic edge pulse, pitch-peaked kill chimes | **Decay**: Starts after `3.5s` without damage/kill. **Hit Penalty**: Taking damage drops 1 full tier (`-1.0x`). |
@@ -120,15 +120,15 @@ Drafted `1-of-3` upon completing each floor's Micro-Objective. Inspired by DRG O
 
 | Overclock | Type | Level I | Level II | Level III |
 |---|---|---|---|---|
-| **1. Shrapnel Burst** | Clean | Every kill throws the body onward: up to `3` enemies within `120px` in a `90°` cone take `20` damage. Specials throw `1.5x` as far and as hard | `5` enemies, `140px`, `130°`, `28` damage | `8` enemies, `160px`, every direction, `38` damage |
-| **2. Cryo Vent** | Balanced | Landing an Active Reload freezes enemies within `170px` for `2.2s`. Frozen enemies take `50%` more from shots, and shatter on death for `20` damage within `95px`, freezing the ones around them for `1.6s` | `215px` nova; `115px`, `30` damage shatters | `260px` nova; `140px`, `45` damage shatters |
+| **1. Shrapnel Burst** | Clean | Every kill throws the body onward: up to `3` enemies within `120px` in a `90°` cone take `12` damage. Specials throw `1.5x` as far and as hard | `5` enemies, `140px`, `130°`, `18` damage | `8` enemies, `160px`, every direction, `26` damage |
+| **2. Cryo Vent** | Balanced | Landing an Active Reload freezes enemies within `170px` for `2.2s`. Frozen enemies take `50%` more from shots, and shatter on death for `12` damage within `95px`, freezing the ones around them for `1.6s` | `215px` nova; `115px`, `18` damage shatters | `260px` nova; `140px`, `28` damage shatters |
 | **3. Chain Arc** | Balanced | At Overdrive ≥ `2.0x`, every kill arcs lightning to `2` nearby enemies for `60%` weapon damage | `3` enemies | Every arc jumps onward to `1` more enemy |
 | **4. Volatile Shells** | Clean | Enemies killed within `1.5s` of an overcharged hit explode (`90px`, `35` damage), chaining to others hit the same way | `110px`, `50` damage | `135px`, `70` damage |
 | **5. Live Wire** | Balanced | Landing an Active Reload wires enemies within `200px` for `3s`. Shooting one sends a current through up to `5` others for `50%` weapon damage, even through armor | `250px`, `4.5s`, `8` others, `65%` | `300px`, `6s`, `12` others, `80%` |
 | **6. Kinetic Overclock** | Unstable | `+60%` fire rate and `+1` pierce, **but** the sweet spot is `35%` narrower | `+80%` fire rate | `+100%` fire rate, `+2` pierce |
 | **7. Splitter Rounds** | Clean | A bullet kill splits into `2` seeking shots for `70%` of its damage | `3` shots | `4` shots, which can split once more |
 | **8. Wildfire** | Balanced | Overcharged hits burn for `3s` at `12` damage per second; when a burning enemy dies, the fire jumps to `2` others | `18` per second, jumps to `3` | `26` per second, jumps to `4` |
-| **9. Thunderclap** | Clean | Every `12th` kill strikes the thickest crowd with lightning (`120px`, `60` damage) | Every `10th` kill, `145px`, `85` damage | Every `8th` kill, `175px`, `120` damage |
+| **9. Thunderclap** | Clean | Every `20th` kill strikes the thickest crowd with lightning (`120px`, `60` damage) | Every `17th` kill, `145px`, `85` damage | Every `14th` kill, `175px`, `120` damage |
 | **10. Singularity** | Unstable | At a `x5` reload streak, each landed reload drags enemies within `300px` into a clump ahead of you, then bursts for `60` damage | From `x4`, `340px`, `90` damage | From `x3`, `400px`, `130` damage |
 
 ### 5.3 Overclock Fusions
@@ -151,7 +151,7 @@ Owning both Overclocks of a pair switches on a bonus effect, at any level.
 - **Shots**: bolts take turns wearing each owned Overclock's color and grow `6%` per drafted level, up to `60%`. Damage is unaffected.
 - **Charge**: six lights around the ship fill up before each Thunderclap strike. The Singularity orb circles faster as the reload streak builds.
 - **Status**: frozen enemies grow crystals, burning ones carry flames, and a live web joins wired ones.
-- **Chain counter**: counts kills made by Overclocks, not by the gun, until `0.75s` pass without one. Payoffs land at `12`, `30` and `60`.
+- **Chain counter**: counts kills made by Overclocks, not by the gun, until `0.75s` pass without one. Payoffs land at `20`, `50` and `100`.
 
 *(Post-MVP Roadmap: Unlockable starting sidegrade weapons such as **Breach Shotgun**, **Rail-Lance**, and **Arc SMG**, each with unique Active Reload timing and Overclock pools.)*
 
@@ -159,19 +159,20 @@ Owning both Overclocks of a pair switches on a bonus effect, at any level.
 
 ## 6. Enemy Roster & Counterplay Matrix
 
-Every enemy uses a distinct **shape + color + telegraph** so players can read a 60-enemy screen in `<100ms` on a phone.
+Every enemy uses a distinct **shape + color + telegraph** so players can read a 110-enemy screen in `<100ms` on a phone.
 
 | Archetype | Shape & Palette | HP (Floor 1) | Speed | Behavior & Telegraph | Skill Counterplay |
 |---|---|---|---|---|---|
-| **Swarmer** | Sharp Triangle (`#FF6B35` Orange) | `28` | `185 px/s` | Spawns in packs of 6–12; flanks around cover to surround player. | Kite into a line → wipe with Overcharged pierce / Volatile Shells. Land a reload to break a surround. |
+| **Swarmer** | Sharp Triangle (`#FF6B35` Orange) | `16` | `185 px/s` | Spawns in hordes of 12–20 from up to three entrances, growing to 26–44 by Floor 10; flanks around cover to surround player. Contact deals `5` damage. | Kite into a line → wipe with Overcharged pierce / Volatile Shells. Land a reload to break a surround. |
 | **Pouncer** *(Hunter)* | Elongated Chevron (`#FF1E56` Crimson) | `75` | `210 px/s` (lunge `680 px/s`) | Stalks mid-range, **coils for 0.55s** with a bright white laser-line telegraph + rising shriek, then lunges. | **Sidestep as it lunges** (its direction is locked), then shoot it while it recovers for `0.8s`. |
 | **Spitter** *(Acid)* | Pulsing Hexagon (`#7CFC00` Acid Green) | `65` | `135 px/s` | Maintains distance; **charges glowing core for 0.6s**, fires lobbed acid orb leaving a `4s` DoT pool. | **Keep moving so the orb misses**, then push in and shoot it during its `1.9s` recovery. |
 | **Bulwark** *(Charger/Praetorian)* | Heavy Octagon (`#8A2BE2` Violet + `#00F5FF` Cyan Rear Core) | `220` | `110 px/s` | Frontal armor plate deflects bullets (`0` dmg, metallic spark); slowly pressures chokepoints. Up close it winds up for `0.6s`, then slams a `92px` ring. | **Step out of the ring** during the wind-up, then circle behind while it recovers for `1.3s` to shred its glowing Cyan Core (`2.5x` weakpoint dmg). |
 
 ### Endless Floor Scaling Formula
 For Sector Floor $F \ge 1$:
-- **Enemy HP Multiplier**: $1 + 0.16 \times (F - 1)$
-- **AI Director Threat Budget**: $100 \times (1 + 0.22 \times (F - 1))$
+- **Enemy HP Multiplier**: $1 + 0.20 \times (F - 1) + 0.045 \times (F - 1)^2$
+- **Enemy Damage Multiplier**: $1 + 0.10 \times (F - 1)$
+- **AI Director Threat Budget**: $100 \times (1 + 0.36 \times (F - 1))$
 - **Special Spawn Cap**: $\min(2 + \lfloor F / 2 \rfloor,\; 8)$ simultaneous Specials
 - **Leaderboard Score Multiplier**: $1.0 + 0.25 \times (F - 1)$
 
@@ -215,7 +216,7 @@ Instead of pure random rolls, the Director inspects player telemetry over the la
   5. **NavMesh Baking**: Runtime `NavigationRegion2D` updates whenever destructible pillars shatter.
 
 ### 8.2 In-Arena Micro-Objectives (Zero Walking Downtime)
-After `25s` of combat on a floor (or `25` kills), an in-arena objective activates with a bold geometric waypoint:
+After `25s` of combat on a floor (or `50` kills), an in-arena objective activates with a bold geometric waypoint:
 1. **Charge Beacon**: A pulsing cyan circle (`140px` radius) spawns in a contested lane. Standing inside fills the ring in `8s` (pauses if you kite out) while the AI Director enters `CRESCENDO`.
 2. **Shatter Nodes**: `3` shielded resonance crystals spawn around the arena. Breaking all 3 completes the objective; each destroyed crystal releases a shockwave that stuns nearby Swarmers.
 
@@ -253,7 +254,7 @@ Because the game uses **minimalist geometric shapes**, *game feel* is a first-cl
 | **Overclock Installed** | Slow motion | Two held poses at level III | `7–11px` | A burst in the Overclock's color, its own power thrown outward, and the part locking onto the ship | Suction, two latches, then a slam with a power chord |
 | **Fusion** | Slow motion | Three held poses in gold | `16px` | Both powers at once, with a ring in each color | Two tones collide into one chord and a climbing run |
 | **Thunderclap / Singularity Burst** | `60ms` / `65ms` | One / two held poses | `17px` / `19px` | Forked bolts reaching everyone hit / a two-tone star | Triple crack with a rolling tail / the heaviest hit in the game |
-| **Chain Payoff** | Slow motion from `30` | Two held poses at `60` | `8–14px` | A ring in the tier's color while the counter punches up | Three-note climb onto a drum, higher each tier |
+| **Chain Payoff** | Slow motion from `50` | Two held poses at `100` | `8–14px` | A ring in the tier's color while the counter punches up | Three-note climb onto a drum, higher each tier |
 | **Canister / Cover Break** | `25ms` / `0ms` | No | `11px` / `5.5px` | Breaks into its own pieces, which stay on the floor; a canister throws them wide | Explosion / stone shatter |
 | **Player Hit** | `50ms` | Red teeth on the screen edge facing the attacker | `12px` | Armor-segment shatter particles | Low-pass muffle (0.4s) + glass/shield crack |
 
@@ -263,7 +264,7 @@ Because the game uses **minimalist geometric shapes**, *game feel* is a first-cl
 
 ### Score Formula
 $$\text{Kill Points} = \text{BaseEnemyValue} \times \text{OverdriveMultiplier} \times \text{FloorMultiplier}$$
-- **Swarmer**: `10 pts` | **Pouncer / Spitter**: `75 pts` | **Bulwark**: `150 pts`
+- **Swarmer**: `5 pts` | **Pouncer / Spitter**: `75 pts` | **Bulwark**: `150 pts`
 - **Style Bonuses**: Active Reload (`+50`), Objective Cleared (`+500 × FloorMult`).
 
 ### Leaderboard Modes

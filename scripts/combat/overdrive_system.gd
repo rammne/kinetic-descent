@@ -8,7 +8,7 @@ const GROUP_NAME: StringName = &"overdrive_system"
 const MIN_MULTIPLIER: float = 1.0
 const MAX_MULTIPLIER: float = 5.0
 
-const SWARMER_KILL_GAIN: float = 0.10
+const SWARMER_KILL_GAIN: float = 0.05
 const SPECIAL_KILL_GAIN: float = 0.35
 const ACTIVE_RELOAD_HIT_GAIN: float = 0.50
 const DAMAGE_TIER_DROP: float = 1.0

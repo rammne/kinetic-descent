@@ -109,4 +109,4 @@ func _try_lunge_hit() -> void:
 	if global_position.distance_to(player.global_position) > CONTACT_RADIUS:
 		return
 	_hit_this_lunge = true
-	player.take_damage(lunge_damage, global_position)
+	player.take_damage(lunge_damage * damage_multiplier, global_position)

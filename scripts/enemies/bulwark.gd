@@ -124,7 +124,7 @@ func _land_slam() -> void:
 	if player == null or not can_deal_damage():
 		return
 	if global_position.distance_to(player.global_position) <= SLAM_RADIUS:
-		player.take_damage(slam_damage, global_position)
+		player.take_damage(slam_damage * damage_multiplier, global_position)
 
 
 func _compute_move_velocity(delta: float) -> Vector2:

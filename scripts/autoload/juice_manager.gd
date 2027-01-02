@@ -57,7 +57,7 @@ const MAX_SHARDS: int = 200
 const MAX_SPIKES: int = 72
 const MAX_FLASH_MATERIALS: int = 16
 const MAX_BURSTS: int = 32
-const MAX_DEBRIS_TRIANGLES: int = 420
+const MAX_DEBRIS_TRIANGLES: int = 720
 ## Outlines of the props that break apart. They match the canister and cover scenes.
 const HAZARD_SHAPE: Array[Vector2] = [Vector2(0, -26), Vector2(26, 0), Vector2(0, 26), Vector2(-26, 0)]
 const COVER_SHAPE: Array[Vector2] = [Vector2(-26, -26), Vector2(26, -26), Vector2(26, 26), Vector2(-26, 26)]

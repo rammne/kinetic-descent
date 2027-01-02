@@ -6,7 +6,7 @@ const OBJECTIVE_RNG_SALT: int = 0x0B7EC7
 const OBJECTIVE_TYPES: Array[StringName] = [&"charge_beacon", &"shatter_nodes"]
 
 @export var activation_time: float = 25.0
-@export var activation_kills: int = 25
+@export var activation_kills: int = 50
 @export var objective_scenes: Dictionary[StringName, PackedScene] = {
 	&"charge_beacon": preload("res://scenes/objectives/charge_beacon.tscn"),
 	&"shatter_nodes": preload("res://scenes/objectives/shatter_nodes.tscn"),
