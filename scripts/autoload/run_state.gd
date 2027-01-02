@@ -2,8 +2,8 @@ extends Node
 ## Holds run-level state, deterministic seeded RNG, and floor scaling formulas.
 
 const FLOOR_HASH_PRIME: int = 2654435761
-const HP_CURVE: float = 0.045
-const DAMAGE_GROWTH: float = 0.10
+const HP_CURVE: float = 0.065
+const DAMAGE_GROWTH: float = 0.16
 ## Sweet-spot reloads in a row after which the streak bonus stops growing.
 const RELOAD_STREAK_MAX: int = 5
 
