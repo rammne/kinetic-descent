@@ -49,6 +49,11 @@ func scaled(first: float, second: float, third: float) -> float:
 	return [first, second, third][level - 1]
 
 
+## How close the next big trigger is, from 0 to 1. The ship shows it on the installed part.
+func get_charge() -> float:
+	return 0.0
+
+
 func _on_level_changed() -> void:
 	pass
 

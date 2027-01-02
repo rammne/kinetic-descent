@@ -63,6 +63,23 @@ func test_draft_is_valid_and_offers_upgrades() -> void:
 	check_eq(OverclockDB.draft(RunState.make_stream_rng(1), everything).size(), 0, "nothing left once all are maxed")
 
 
+
+func test_draft_always_offers_a_waiting_fusion() -> void:
+	var bad: Array = []
+	for seed_value: int in 200:
+		RunState.start_new_run(seed_value)
+		var owned: OverclockResource = OverclockDB.create_all()[seed_value % 10]
+		var cards: Array[Resource] = OverclockDB.draft(RunState.make_stream_rng(OverclockDB.DRAFT_RNG_SALT), [owned])
+		var ids: Dictionary = {}
+		var fuses: bool = false
+		for mod: OverclockResource in cards:
+			ids[mod.id] = true
+			fuses = fuses or not OverclockFusion.get_unlocked_by(mod.id, [owned.id]).is_empty()
+		if not fuses or ids.size() != 3:
+			bad.append([seed_value, owned.id, ids.keys()])
+	check_eq(bad, [], "every draft has a card that fuses with the owned Overclock")
+
+
 func test_arena_sweep() -> void:
 	var fallbacks_before: int = ArenaGenerator.fallback_count
 	var mismatches: int = 0

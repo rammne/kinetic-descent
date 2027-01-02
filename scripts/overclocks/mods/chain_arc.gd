@@ -41,5 +41,11 @@ func _discharge(player: Player, position: Vector2) -> void:
 
 
 func _arc(player: Player, from: Vector2, target: EnemyBase) -> void:
-	JuiceManager.trigger_chain_arc(from, target.global_position)
+	var is_firestorm: bool = OverclockFusion.is_active(&"firestorm")
+	JuiceManager.trigger_chain_arc(from, target.global_position, JuiceManager.COLOR_FIRE if is_firestorm else accent_color)
+	# Applied before the damage, so a target the arc kills still passes the effect on.
+	if is_firestorm:
+		(OverclockFusion.get_owned(&"wildfire") as Wildfire).ignite(target)
+	if OverclockFusion.is_active(&"power_grid"):
+		(OverclockFusion.get_owned(&"live_wire") as LiveWire).wire(target)
 	target.take_damage(player.weapon.damage * DAMAGE_RATIO, from.direction_to(target.global_position))

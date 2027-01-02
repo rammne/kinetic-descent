@@ -1,41 +1,47 @@
 class_name ShrapnelBurst
 extends OverclockResource
-## Killing a Special blasts 5 piercing shards onward in a 90 degree cone.
+## Every kill throws the enemy's pieces onward along the killing shot, tearing into whoever is behind.
 
-const SHARD_SPEED: float = 900.0
-const SHARD_PIERCE: int = 3
+const BURST_DELAY: float = 0.05
+const SPECIAL_SCALE: float = 1.5
+const BUZZSAW_REACH: float = 2.0
+const BUZZSAW_DAMAGE: float = 1.5
 
 
 func _init() -> void:
 	id = &"shrapnel_burst"
 	display_name = "Shrapnel Burst"
 	tier = OverclockTier.CLEAN
-	description = "Killing a Special blasts 5 piercing shards onward in a 90° cone."
-	upgrade_notes = ["8 shards in a 130° cone.", "14 shards in every direction."]
-	accent_color = Color(1.0, 1.0, 1.0)
+	description = "Killed enemies burst into shrapnel that tears through up to 3 enemies behind them."
+	upgrade_notes = ["Wider, harder shrapnel that hits up to 5 enemies.", "Shrapnel flies in every direction and hits up to 8 enemies."]
+	accent_color = Color(1.0, 0.92, 0.8)
 
 
 func on_kill(player: Node, enemy: Node, position: Vector2, _overdrive_mult: float) -> void:
 	var victim := enemy as EnemyBase
-	if victim == null or not victim.is_special:
+	if victim == null:
 		return
 	var direction: Vector2 = victim.last_hit_direction
 	if direction == Vector2.ZERO:
 		direction = (player as Player).global_position.direction_to(position)
-	# Kills are reported from physics callbacks, where new bodies cannot be added yet.
-	_burst.call_deferred(player, position, direction)
+	# The small gap makes a chain topple through the horde instead of landing all at once.
+	player.get_tree().create_timer(BURST_DELAY, false).timeout.connect(
+		_burst.bind(player, position, direction, SPECIAL_SCALE if victim.is_special else 1.0))
 
 
-func _burst(source: Player, position: Vector2, direction: Vector2) -> void:
-	# Loaded on use: a preload here would be circular (projectile -> player -> overclocks).
-	var scene := load("res://scenes/combat/projectile.tscn") as PackedScene
-	var count: int = int(scaled(5, 8, 14))
-	var cone: float = deg_to_rad(scaled(90.0, 130.0, 360.0))
-	# A full circle must not stack its first and last shard.
-	var gaps: int = count if level == MAX_LEVEL else count - 1
-	for i: int in count:
-		var offset: float = -cone * 0.5 + cone * float(i) / float(gaps)
-		var shard := scene.instantiate() as Projectile
-		source.get_parent().add_child(shard)
-		shard.global_position = position
-		shard.initialize(direction.rotated(offset), Projectile.OwnerFaction.PLAYER, SHARD_SPEED, source.weapon.damage, SHARD_PIERCE, true)
+func _burst(player: Player, position: Vector2, direction: Vector2, size: float) -> void:
+	var buzzsaw: bool = OverclockFusion.is_active(&"buzzsaw")
+	var reach: float = scaled(120.0, 140.0, 160.0) * size * (BUZZSAW_REACH if buzzsaw else 1.0)
+	var damage: float = scaled(20.0, 28.0, 38.0) * size * (BUZZSAW_DAMAGE if buzzsaw else 1.0)
+	var half_cone: float = deg_to_rad(scaled(45.0, 65.0, 180.0))
+	JuiceManager.trigger_shrapnel(position, direction, reach, half_cone, buzzsaw)
+	var left: int = int(scaled(3, 5, 8))
+	for target: EnemyBase in CombatUtils.get_nearest_enemies(player.get_tree(), position, reach, 999):
+		var toward: Vector2 = position.direction_to(target.global_position)
+		if target.is_dead or absf(direction.angle_to(toward)) > half_cone + 0.01:
+			continue
+		JuiceManager.trigger_shrapnel_hit(position, target.global_position)
+		target.take_damage(damage, toward)
+		left -= 1
+		if left == 0:
+			return

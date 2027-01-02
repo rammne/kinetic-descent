@@ -5,8 +5,9 @@ extends CanvasLayer
 const GROUP_NAME: StringName = &"overclock_draft"
 ## Ignores input briefly so a thumb still holding "fire" cannot pick a card by accident.
 const INPUT_LOCK: float = 0.35
-const CARD_SIZE: Vector2 = Vector2(300.0, 300.0)
+const CARD_SIZE: Vector2 = Vector2(310.0, 390.0)
 const COLOR_CARD: Color = Color(0.0509804, 0.0627451, 0.0901961, 0.97)
+const COLOR_FUSION: Color = Color(1.0, 0.86, 0.3)
 const COLOR_MUTED: Color = Color(0.72, 0.77, 0.85)
 
 var _choices: Array[Resource] = []
@@ -49,7 +50,6 @@ func choose(index: int) -> void:
 		return
 	var picked: Resource = _choices[index]
 	_close()
-	JuiceManager.play_sfx(&"reload_hit")
 	EventBus.overclock_selected.emit(picked)
 
 
@@ -94,7 +94,24 @@ func _build_card(mod: OverclockResource, index: int) -> Button:
 	column.add_child(_label("%d   %s" % [index + 1, kind], 18, mod.accent_color))
 	column.add_child(_label(mod.get_card_title(), 31, Color.WHITE))
 	column.add_child(_label(mod.get_card_text(), 22, COLOR_MUTED))
+	_add_fusion_lines(column, mod)
 	return card
+
+
+## Spells out a fusion this card completes. Otherwise it only names the possible partners.
+func _add_fusion_lines(column: VBoxContainer, mod: OverclockResource) -> void:
+	if mod.level > 1:
+		return
+	var owned_ids: Array = RunState.active_overclocks.map(func(owned: Resource) -> StringName: return (owned as OverclockResource).id)
+	var unlocked: Array[Dictionary] = OverclockFusion.get_unlocked_by(mod.id, owned_ids)
+	for fusion: Dictionary in unlocked:
+		column.add_child(_label("FUSION: %s" % (fusion["name"] as String).to_upper(), 22, COLOR_FUSION))
+		column.add_child(_label(fusion["text"], 20, Color.WHITE))
+	if unlocked.is_empty():
+		var names: Array[String] = []
+		for fusion: Dictionary in OverclockFusion.get_for(mod.id):
+			names.append((OverclockFusion.get_partner(fusion, mod.id) as String).capitalize())
+		column.add_child(_label("Fuses with %s" % " or ".join(names), 18, mod.accent_color))
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:

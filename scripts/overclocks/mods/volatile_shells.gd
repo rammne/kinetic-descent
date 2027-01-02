@@ -17,7 +17,11 @@ func _init() -> void:
 
 func on_kill(player: Node, enemy: Node, position: Vector2, _overdrive_mult: float) -> void:
 	var victim := enemy as EnemyBase
-	if victim == null or victim.overcharged_hit_timer <= 0.0:
+	if victim == null:
+		return
+	var shot: Projectile = Projectile.get_killer(enemy)
+	var is_cluster: bool = shot != null and shot.split_generation > 0 and OverclockFusion.is_active(&"cluster_rounds")
+	if victim.overcharged_hit_timer <= 0.0 and not is_cluster:
 		return
 	var tree: SceneTree = player.get_tree()
 	var radius: float = scaled(90.0, 110.0, 135.0)
