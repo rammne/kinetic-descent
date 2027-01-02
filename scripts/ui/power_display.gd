@@ -12,9 +12,9 @@ const WIPE: float = 0.1
 
 ## Seconds without an Overclock kill before the chain is over.
 const CHAIN_WINDOW: float = 0.75
-const CHAIN_SHOWN_FROM: int = 5
+const CHAIN_SHOWN_FROM: int = 8
 const CHAIN_LINGER: float = 0.7
-const CHAIN_TIERS: Array[int] = [12, 30, 60]
+const CHAIN_TIERS: Array[int] = [20, 50, 100]
 const CHAIN_NAMES: Array[String] = ["CHAIN", "CHAIN REACTION", "MELTDOWN", "EXTINCTION"]
 const CHAIN_COLORS: Array[Color] = [Color.WHITE, Color(0.35, 0.85, 1.0), Color(1.0, 0.8, 0.16), Color(1.0, 0.2, 0.36)]
 

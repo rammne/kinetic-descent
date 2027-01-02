@@ -32,7 +32,7 @@ func on_kill(player: Node, enemy: Node, position: Vector2, _overdrive_mult: floa
 func _burst(player: Player, position: Vector2, direction: Vector2, size: float) -> void:
 	var buzzsaw: bool = OverclockFusion.is_active(&"buzzsaw")
 	var reach: float = scaled(120.0, 140.0, 160.0) * size * (BUZZSAW_REACH if buzzsaw else 1.0)
-	var damage: float = scaled(20.0, 28.0, 38.0) * size * (BUZZSAW_DAMAGE if buzzsaw else 1.0)
+	var damage: float = scaled(12.0, 18.0, 26.0) * size * (BUZZSAW_DAMAGE if buzzsaw else 1.0)
 	var half_cone: float = deg_to_rad(scaled(45.0, 65.0, 180.0))
 	JuiceManager.trigger_shrapnel(position, direction, reach, half_cone, buzzsaw)
 	var left: int = int(scaled(3, 5, 8))

@@ -12,21 +12,21 @@ func _init() -> void:
 	id = &"thunderclap"
 	display_name = "Thunderclap"
 	tier = OverclockTier.CLEAN
-	description = "Every 12th kill drops lightning on the thickest crowd."
-	upgrade_notes = ["Every 10th kill, with a wider and harder strike.", "Every 8th kill, with a huge strike."]
+	description = "Every 20th kill drops lightning on the thickest crowd."
+	upgrade_notes = ["Every 17th kill, with a wider and harder strike.", "Every 14th kill, with a huge strike."]
 	accent_color = Color(0.72, 0.62, 1.0)
 
 
 func on_kill(player: Node, _enemy: Node, _position: Vector2, _overdrive_mult: float) -> void:
 	_kills += 1
-	if _kills < int(scaled(12, 10, 8)):
+	if _kills < int(scaled(20, 17, 14)):
 		return
 	_kills = 0
 	player.get_tree().create_timer(STRIKE_DELAY, false).timeout.connect(_strike.bind(player))
 
 
 func get_charge() -> float:
-	return float(_kills) / scaled(12.0, 10.0, 8.0)
+	return float(_kills) / scaled(20.0, 17.0, 14.0)
 
 
 func _strike(player: Player) -> void:
@@ -34,7 +34,7 @@ func _strike(player: Player) -> void:
 	var target: EnemyBase = _find_thickest_crowd(player, radius)
 	if target == null:
 		# Nobody left to hit: the next kill calls it again.
-		_kills = int(scaled(12, 10, 8)) - 1
+		_kills = int(scaled(20, 17, 14)) - 1
 		return
 	var at: Vector2 = target.global_position
 	var victims: Array[EnemyBase] = CombatUtils.get_enemies_in_radius(player.get_tree(), at, radius)
