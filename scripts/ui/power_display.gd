@@ -108,7 +108,7 @@ func _on_enemy_died(enemy: Node, _archetype: StringName, pos: Vector2, _base_poi
 	if enemy == null or RunState.active_overclocks.is_empty():
 		return
 	var shot: Projectile = Projectile.get_killer(enemy)
-	if shot != null and shot.split_generation == 0:
+	if shot != null and shot.split_generation == 0 and not shot.is_from_overclock:
 		return
 	var tier_before: int = get_chain_tier(chain)
 	chain += 1

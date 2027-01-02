@@ -109,10 +109,11 @@ func _draw_part(mod: OverclockResource, size: float, spread: float, color: Color
 				var flicker: float = 0.75 + 0.35 * sin(_time * 31.0 + float(i) * 2.1)
 				var length: float = (26.0 if i == 1 else 17.0) * size * flicker
 				_shape([Vector2(0, -4), Vector2(-length, 0), Vector2(0, 4)], 1.0, Vector2(-8.0 * spread, 7.0 * float(i - 1)), JuiceManager.COLOR_FIRE if i == 1 else color)
-		&"cryo_vent":
-			for side: float in [-1.0, 1.0]:
-				_shape([Vector2(4, -3), Vector2(-17, -1), Vector2(-3, 4)], size, Vector2(-8.0, 12.0 * side * spread), color, -0.5 * side)
-				_shape([Vector2(3, -2), Vector2(-11, 0), Vector2(-2, 3)], size, Vector2(-3.0, 14.0 * side * spread), Color.WHITE, -1.0 * side)
+		&"starburst":
+			# Short muzzles all the way around the hull.
+			for i: int in 8:
+				var turn: float = TAU * (float(i) + 0.5) / 8.0
+				_shape([Vector2(0, -2.6), Vector2(9, 0), Vector2(0, 2.6)], size, Vector2.from_angle(turn) * 19.0 * spread, color, turn)
 		&"volatile_shells":
 			for side: float in [-1.0, 1.0]:
 				_shape([Vector2(-7, -3.5), Vector2(4, -3.5), Vector2(8, 0), Vector2(4, 3.5), Vector2(-7, 3.5)], size, Vector2(2.0, 15.0 * side * spread), color)
@@ -120,8 +121,8 @@ func _draw_part(mod: OverclockResource, size: float, spread: float, color: Color
 			_saw(Vector2(-14.0 * spread, 0.0), 10.0 * size, color, OverclockFusion.is_active(&"buzzsaw"))
 		&"thunderclap":
 			_pips(mod, 27.0 * spread, size, color, 1.0)
-		&"singularity":
-			_orb(mod, 36.0 * spread, size, color)
+		&"wrecking_ball":
+			_ball(mod, 38.0 * spread, size, color)
 
 
 func _shape(points: Array[Vector2], size: float, at: Vector2, color: Color, turn: float = 0.0) -> void:
@@ -171,9 +172,13 @@ func _pips(mod: OverclockResource, radius: float, size: float, color: Color, tur
 		_shape([Vector2(half, 0), Vector2(0, half), Vector2(-half, 0), Vector2(0, -half)], 1.0, at, tone)
 
 
-func _orb(mod: OverclockResource, radius: float, size: float, color: Color) -> void:
+## A ball on an invisible chain. It swells and swings faster as the next launch nears.
+func _ball(mod: OverclockResource, radius: float, size: float, color: Color) -> void:
 	var charge: float = mod.get_charge()
-	var at: Vector2 = Vector2.from_angle(_time * lerpf(1.6, 5.0, charge) - global_rotation) * radius
+	var at: Vector2 = Vector2.from_angle(_time * lerpf(1.6, 5.5, charge) - global_rotation) * radius
 	var core: float = lerpf(4.0, 7.5, charge) * size
-	_dot(at, core + 2.6, Color.WHITE if charge >= 1.0 else color)
-	_dot(at, core, INK)
+	var spikes := PackedVector2Array()
+	for i: int in 14:
+		spikes.append(at + Vector2.from_angle(_time * 4.0 + TAU * float(i) / 14.0) * core * (1.6 if i % 2 == 0 else 0.95))
+	_fill(spikes, Color.WHITE)
+	_dot(at, core, color)

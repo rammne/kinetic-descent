@@ -16,7 +16,8 @@ func _init() -> void:
 
 
 func on_hit(_player: Node, enemy: Node, shot: Node) -> void:
-	if (shot as Projectile).is_overcharged:
+	var bullet := shot as Projectile
+	if bullet != null and (bullet.is_overcharged or bullet.ignites):
 		ignite(enemy as EnemyBase)
 
 

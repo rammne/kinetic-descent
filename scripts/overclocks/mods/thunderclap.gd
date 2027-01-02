@@ -39,10 +39,6 @@ func _strike(player: Player) -> void:
 	var at: Vector2 = target.global_position
 	var victims: Array[EnemyBase] = CombatUtils.get_enemies_in_radius(player.get_tree(), at, radius)
 	JuiceManager.trigger_thunderclap(at, radius, accent_color, victims)
-	if OverclockFusion.is_active(&"hailstorm"):
-		JuiceManager.trigger_ice_shatter(at, radius)
-		for enemy: EnemyBase in victims:
-			enemy.apply_freeze(CryoVent.FREEZE_DURATION)
 	CombatUtils.explode(player.get_tree(), at, radius, scaled(60.0, 85.0, 120.0))
 
 
