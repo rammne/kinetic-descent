@@ -9,7 +9,7 @@ const DRAFT_SIZE: int = 3
 static func create_all() -> Array[OverclockResource]:
 	return [
 		ShrapnelBurst.new(),
-		CryoVent.new(),
+		Starburst.new(),
 		ChainArc.new(),
 		VolatileShells.new(),
 		LiveWire.new(),
@@ -17,7 +17,7 @@ static func create_all() -> Array[OverclockResource]:
 		SplitterRounds.new(),
 		Wildfire.new(),
 		Thunderclap.new(),
-		Singularity.new(),
+		WreckingBall.new(),
 	]
 
 

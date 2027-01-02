@@ -8,14 +8,14 @@ const ALL: Array[Dictionary] = [
 		"text": "Every arc sets its target on fire."},
 	{"id": &"power_grid", "parts": [&"chain_arc", &"live_wire"], "name": "Power Grid",
 		"text": "Every arc wires its target."},
-	{"id": &"hailstorm", "parts": [&"cryo_vent", &"thunderclap"], "name": "Hailstorm",
-		"text": "Lightning freezes the whole crowd it strikes."},
+	{"id": &"storm_ball", "parts": [&"wrecking_ball", &"thunderclap"], "name": "Storm Ball",
+		"text": "The ball zaps everyone it rolls past."},
 	{"id": &"cluster_rounds", "parts": [&"splitter_rounds", &"volatile_shells"], "name": "Cluster Rounds",
 		"text": "Every kill by a split shot explodes."},
 	{"id": &"buzzsaw", "parts": [&"kinetic_overclock", &"shrapnel_burst"], "name": "Buzzsaw",
 		"text": "Shrapnel flies twice as far and hits 50% harder."},
-	{"id": &"solar_well", "parts": [&"singularity", &"wildfire"], "name": "Solar Well",
-		"text": "The burst sets everyone it hits on fire."},
+	{"id": &"sunburst", "parts": [&"starburst", &"wildfire"], "name": "Sunburst",
+		"text": "Starburst shots set everyone they hit on fire."},
 ]
 
 

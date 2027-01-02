@@ -1253,20 +1253,6 @@ def finish(L: List[float], R: List[float], peak: float, tail: float, room: float
     return master_stereo(L, R, target_peak_dbfs=peak, tail_fade_ms=tail, limiter_drive=drive)
 
 
-def synth_cryo_nova(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """A deep slam, a blast of cold air, then a whole sheet of ice ringing as it locks."""
-    rng = random.Random(seed)
-    n = int(0.95 * SR)
-    L, R = new_stereo(n)
-    mix_mono(L, R, punch(n, rng, 420.0, 62.0, 26.0, 8.0), gain=0.75, pan=0.0)
-    mix_mono(L, R, whoosh(n, rng, 0.55, 0.16, 0.1, 0.75), gain=0.55, pan=0.0)
-    for k, freq in enumerate((D5, A5, D6, E6, D6 * 1.5, A5 * 2.0 * 1.5, D6 * 2.0)):
-        first = int((0.03 + 0.022 * k) * SR)
-        mix_mono(L, R, bell(n, freq, 4.5 + k * 0.7, first, 2.2, 3.53), gain=0.24, pan=(-0.7 if k % 2 else 0.7) * (k / 6.0))
-    mix_mono(L, R, crackle(n, rng, 0.006, 7.0, int(0.1 * SR)), gain=0.3, pan=0.0)
-    return finish(L, R, -2.0, 140.0, 0.3)
-
-
 def synth_split_shot(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
     """A snap, then two bright pings ricochet apart left and right."""
     rng = random.Random(seed)
@@ -1321,50 +1307,44 @@ def synth_thunderclap(seed: int, var_idx: int) -> Tuple[List[float], List[float]
     return finish(L, R, -1.0, 220.0, 0.3, 2.0)
 
 
-def synth_well_open(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """Everything is sucked inward: rising growl and air, then a dead stop before the burst."""
+def synth_starburst(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """A dozen barrels at once: one hard slam, then a fan of bright pings flying apart."""
     rng = random.Random(seed)
-    n = int(0.5 * SR)
+    n = int(0.7 * SR)
     L, R = new_stereo(n)
-    for detune, pan in ((1.0, 0.0), (1.012, -0.8), (0.988, 0.8)):
-        buf = [0.0] * n
-        phase = 0.0
-        for i in range(n):
-            t = i / n
-            phase += TWO_PI * exp_lerp(73.4, 587.3, t * t) * detune / SR
-            pulse = 0.65 + 0.35 * math.sin(TWO_PI * (6.0 + 34.0 * t) * i / SR)
-            buf[i] = math.tanh(2.4 * math.sin(phase + 1.6 * math.sin(phase * 0.5))) * t ** 1.5 * pulse
-        mix_mono(L, R, buf, gain=0.42, pan=pan)
-    mix_mono(L, R, whoosh(n, rng, 0.5, 0.96, 0.02, 0.6), gain=0.7, pan=0.0)
-    return master_stereo(L, R, target_peak_dbfs=-3.5, tail_fade_ms=8.0, limiter_drive=1.5)
+    mix_mono(L, R, punch(n, rng, 640.0, 64.0, 30.0, 9.0, 3.4), gain=0.95, pan=0.0)
+    blast = [rng.uniform(-1.0, 1.0) * math.exp(-(i / SR) * 34.0) for i in range(n)]
+    mix_mono(L, R, blast, gain=0.6, pan=0.0)
+    for k, freq in enumerate((D5, A5, D6, E6, D6 * 1.5, D6 * 2.0)):
+        mix_mono(L, R, bell(n, freq, 11.0 + k, int(0.011 * k * SR), 2.0, 2.76), gain=0.26, pan=(-0.9 if k % 2 else 0.9) * (k + 1) / 6.0)
+    mix_mono(L, R, whoosh(n, rng, 0.4, 0.1, 0.1, 0.8), gain=0.5, pan=0.0)
+    return finish(L, R, -1.5, 110.0, 0.25, 1.9)
 
 
-def synth_well_burst(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """The biggest hit in the game: slap, falling body, and a dark fifth hanging after it."""
+def synth_ball_launch(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """A cannon firing a lump of iron: deep boom, chain rattle, and a clang that hangs."""
     rng = random.Random(seed)
-    n = int(1.25 * SR)
+    n = int(0.95 * SR)
     L, R = new_stereo(n)
-    mix_mono(L, R, punch(n, rng, 760.0, 41.0, 13.0, 3.8, 4.0), gain=1.0, pan=0.0)
-    mix_mono(L, R, whoosh(n, rng, 0.8, 0.05, 0.03, 0.8), gain=0.7, pan=0.0)
-    for freq, pan in ((D3, 0.0), (A3, -0.5), (D4, 0.5)):
-        mix_mono(L, R, bell(n, freq, 3.4, 0, 2.6, 0.5), gain=0.28, pan=pan)
-    mix_mono(L, R, crackle(n, rng, 0.004, 4.0, int(0.06 * SR)), gain=0.4, pan=0.0)
-    return finish(L, R, -0.8, 200.0, 0.32, 2.2)
+    mix_mono(L, R, punch(n, rng, 460.0, 44.0, 17.0, 5.6, 3.8), gain=1.0, pan=0.0)
+    for freq, pan in ((D3 * 1.5, -0.3), (D4 * 1.06, 0.3)):
+        mix_mono(L, R, bell(n, freq, 5.5, 0, 3.2, 1.41), gain=0.4, pan=pan)
+    for k in range(6):
+        mix_mono(L, R, bell(n, rng.uniform(1500.0, 2600.0), 48.0, int((0.05 + 0.045 * k) * SR), 2.4, 1.73), gain=0.2, pan=rng.uniform(-0.7, 0.7))
+    mix_mono(L, R, whoosh(n, rng, 0.6, 0.2, 0.03, 0.4), gain=0.5, pan=0.0)
+    return finish(L, R, -1.0, 160.0, 0.28, 2.0)
 
 
-def synth_ice_shatter(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
-    """A thick pane breaking: knock, glass crack, then splinters raining down both sides."""
+def synth_ball_hit(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
+    """Iron through a shell: a fat knock and a short anvil ring, built to repeat and climb."""
     rng = random.Random(seed)
-    n = int(0.55 * SR)
+    n = int(0.34 * SR)
     L, R = new_stereo(n)
-    mix_mono(L, R, punch(n, rng, 620.0, 150.0, 48.0, 24.0), gain=0.65, pan=0.0)
-    crack = [rng.uniform(-1.0, 1.0) * math.exp(-(i / SR) * 75.0) for i in range(n)]
-    mix_mono(L, R, crack, gain=0.7, pan=0.0)
-    for k in range(13):
-        first = int((0.006 + 0.24 * (k / 13.0) ** 1.4 + rng.uniform(0.0, 0.02)) * SR)
-        freq = rng.choice((D6, E6, D6 * 1.5, D6 * 2.0, E6 * 2.0, D6 * 3.0)) * rng.uniform(0.985, 1.015)
-        mix_mono(L, R, bell(n, freq, rng.uniform(17.0, 34.0), first, 1.8, 3.53), gain=0.32 * (1.0 - 0.5 * k / 13.0), pan=rng.uniform(-0.9, 0.9))
-    return finish(L, R, -4.5, 70.0)
+    mix_mono(L, R, punch(n, rng, 560.0, 92.0, 46.0, 17.0, 3.2), gain=0.9, pan=0.0)
+    mix_mono(L, R, bell(n, D5 * (1.0 if var_idx == 0 else 1.122), 19.0, 0, 2.8, 1.41), gain=0.5, pan=rng.uniform(-0.3, 0.3))
+    crunch = [rng.uniform(-1.0, 1.0) * math.exp(-(i / SR) * 85.0) for i in range(n)]
+    mix_mono(L, R, crunch, gain=0.5, pan=0.0)
+    return finish(L, R, -3.5, 50.0, 0.12)
 
 
 def synth_shrapnel(seed: int, var_idx: int) -> Tuple[List[float], List[float]]:
@@ -1500,15 +1480,14 @@ MANIFEST: List[Tuple[str, Callable[[int, int], Tuple[List[float], List[float]]],
     ("telegraph_spitter", synth_telegraph_spitter, 1, 14200),
     ("telegraph_bulwark", synth_telegraph_bulwark, 1, 14300),
     ("armor_deflect", synth_armor_deflect, 2, 14400),
-    ("cryo_nova", synth_cryo_nova, 1, 15100),
     ("chain_arc", synth_chain_arc, 2, 15200),
     ("portal_open", synth_portal_open, 1, 15300),
     ("split_shot", synth_split_shot, 2, 15400),
     ("fire_jump", synth_fire_jump, 2, 15500),
     ("thunderclap", synth_thunderclap, 2, 15600),
-    ("well_open", synth_well_open, 1, 15700),
-    ("well_burst", synth_well_burst, 1, 15800),
-    ("ice_shatter", synth_ice_shatter, 2, 15900),
+    ("starburst", synth_starburst, 1, 16600),
+    ("ball_launch", synth_ball_launch, 1, 16700),
+    ("ball_hit", synth_ball_hit, 2, 16800),
     ("shrapnel", synth_shrapnel, 2, 16000),
     ("fusion", synth_fusion, 1, 16100),
     ("volatile_blast", synth_volatile_blast, 2, 16200),

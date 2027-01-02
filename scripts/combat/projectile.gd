@@ -40,6 +40,10 @@ static var _striking: Projectile = null
 ## How many times this shot came out of a split. Zero for shots from the gun.
 var split_generation: int = 0
 var seek_target: EnemyBase = null
+## Fired by an Overclock instead of the gun, so its kills count toward chains.
+var is_from_overclock: bool = false
+## Sets everyone it hits on fire (the Sunburst fusion).
+var ignites: bool = false
 
 var direction: Vector2 = Vector2.RIGHT
 
@@ -191,8 +195,6 @@ func _handle_player_projectile_hit(target: Node) -> void:
 
 		var hit_pos: Vector2 = global_position
 		var multiplier: float = enemy.get_hit_multiplier(direction)
-		if enemy.freeze_timer > 0.0:
-			multiplier *= EnemyBase.BRITTLE_MULTIPLIER
 		if multiplier <= 0.0:
 			_deflect_off_armor(hit_pos)
 			return

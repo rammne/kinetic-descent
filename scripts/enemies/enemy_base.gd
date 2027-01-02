@@ -13,12 +13,9 @@ const CROWD_CELL: float = 64.0
 const SEPARATION_SPEED: float = 120.0
 const NAV_AGENT_RADIUS: float = 16.0
 const WAYPOINT_TOLERANCE: float = 5.0
-## Extra damage shots deal to a frozen enemy.
-const BRITTLE_MULTIPLIER: float = 1.5
 ## How long an overcharged hit keeps an enemy primed for Volatile Shells.
 const OVERCHARGED_HIT_WINDOW: float = 1.5
-# Strong enough to read over the orange Swarmers: ice blue, fire yellow, electric white.
-const FROZEN_TINT: Color = Color(0.45, 1.9, 4.6, 1.0)
+# Strong enough to read over the orange Swarmers: fire yellow, electric white.
 const BURNING_TINT: Color = Color(1.5, 2.1, 0.6, 1.0)
 const BURN_TICK: float = 0.25
 const WIRED_TINT: Color = Color(0.95, 2.3, 4.6, 1.0)
@@ -51,7 +48,6 @@ var damage_multiplier: float = 1.0
 var stun_timer: float = 0.0
 var knocked_timer: float = 0.0
 var wired_timer: float = 0.0
-var freeze_timer: float = 0.0
 var overcharged_hit_timer: float = 0.0
 var burn_timer: float = 0.0
 var _burn_damage_per_second: float = 0.0
@@ -160,14 +156,6 @@ func _pose_visual() -> void:
 	_body_visual.position = _reaction_direction * REACTION_RECOIL * _reaction_strength * (1.0 - t)
 
 
-## Freezing is a stun the Cryo Vent can tell apart, so it interrupts wind-ups like any stun.
-func apply_freeze(duration: float) -> void:
-	if is_dead:
-		return
-	freeze_timer = maxf(freeze_timer, duration)
-	stun_timer = maxf(stun_timer, duration)
-
-
 ## A hotter fire replaces a cooler one, never the other way around.
 func apply_burn(duration: float, damage_per_second: float) -> void:
 	if is_dead:
@@ -189,16 +177,6 @@ func _update_burn(delta: float) -> void:
 		# Dealt before the timer runs down, so a death on the last tick still spreads the fire.
 		take_damage(_burn_damage_per_second * BURN_TICK)
 	burn_timer = maxf(burn_timer - delta, 0.0)
-
-
-## Pulled by a gravity well. The short stun also stops it from attacking on the way.
-func drag_toward(point: Vector2, speed: float) -> void:
-	if is_dead:
-		return
-	var offset: Vector2 = point - global_position
-	stun_timer = maxf(stun_timer, 0.12)
-	# Slows down near the middle instead of shooting out the other side.
-	_knockback_velocity = offset.normalized() * minf(speed, offset.length() * 8.0)
 
 
 func apply_wire(duration: float) -> void:
@@ -262,9 +240,8 @@ func _physics_process(delta: float) -> void:
 	stun_timer = maxf(stun_timer - delta, 0.0)
 	knocked_timer = maxf(knocked_timer - delta, 0.0)
 	wired_timer = maxf(wired_timer - delta, 0.0)
-	freeze_timer = maxf(freeze_timer - delta, 0.0)
 	overcharged_hit_timer = maxf(overcharged_hit_timer - delta, 0.0)
-	modulate = FROZEN_TINT if freeze_timer > 0.0 else _get_status_tint()
+	modulate = _get_status_tint()
 	_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, KNOCKBACK_DECEL * delta)
 	var steer: Vector2 = Vector2.ZERO
 	if stun_timer <= 0.0 and knocked_timer <= 0.0:

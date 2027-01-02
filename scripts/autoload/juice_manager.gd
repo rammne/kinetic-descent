@@ -28,17 +28,16 @@ const SFX_MANIFEST: Dictionary = {
 	&"telegraph_spitter": ["telegraph_spitter_01.wav"],
 	&"telegraph_bulwark": ["telegraph_bulwark_01.wav"],
 	&"armor_deflect": ["armor_deflect_01.wav", "armor_deflect_02.wav"],
-	&"cryo_nova": ["cryo_nova_01.wav"],
 	&"chain_arc": ["chain_arc_01.wav", "chain_arc_02.wav"],
 	&"portal_open": ["portal_open_01.wav"],
-	&"ice_shatter": ["ice_shatter_01.wav", "ice_shatter_02.wav"],
 	&"shrapnel": ["shrapnel_01.wav", "shrapnel_02.wav"],
 	&"fusion": ["fusion_01.wav"],
 	&"split_shot": ["split_shot_01.wav", "split_shot_02.wav"],
 	&"fire_jump": ["fire_jump_01.wav", "fire_jump_02.wav"],
 	&"thunderclap": ["thunderclap_01.wav", "thunderclap_02.wav"],
-	&"well_open": ["well_open_01.wav"],
-	&"well_burst": ["well_burst_01.wav"],
+	&"starburst": ["starburst_01.wav"],
+	&"ball_launch": ["ball_launch_01.wav"],
+	&"ball_hit": ["ball_hit_01.wav", "ball_hit_02.wav"],
 	&"volatile_blast": ["volatile_blast_01.wav", "volatile_blast_02.wav"],
 	&"wire_zap": ["wire_zap_01.wav", "wire_zap_02.wav"],
 	&"overclock_install": ["overclock_install_01.wav"],
@@ -54,7 +53,6 @@ const CHAIN_SFX_GAP_USEC: int = 22000
 
 const MAX_RINGS: int = 16
 const MAX_SHARDS: int = 200
-const MAX_SPIKES: int = 72
 const MAX_FLASH_MATERIALS: int = 16
 const MAX_BURSTS: int = 32
 const MAX_DEBRIS_TRIANGLES: int = 720
@@ -81,7 +79,6 @@ const ARC_LIFE: float = 0.2
 const ARC_FORK_LIMIT: int = 12
 const ARC_SEGMENT_LENGTH: float = 22.0
 const COLOR_ARC: Color = Color(0.45, 0.85, 1.0)
-const COLOR_ICE: Color = Color(0.62, 0.93, 1.0)
 const COLOR_SHRAPNEL: Color = Color(1.0, 0.92, 0.8)
 const COLOR_FUSION: Color = Color(1.0, 0.86, 0.3)
 ## Yellow, because orange would vanish against the orange Swarmers.
@@ -168,7 +165,6 @@ var _rings: Array[Dictionary] = []
 var _shards: Array[Dictionary] = []
 var _telegraphs: Array[Dictionary] = []
 var _arcs: Array[Dictionary] = []
-var _spikes: Array[Dictionary] = []
 # Darkens the floor under the fighters, so a big effect is the brightest thing on screen.
 var _dim_drawer: Node2D = null
 var _dim_strength: float = 0.0
@@ -460,28 +456,52 @@ func trigger_reload_shockwave(pos: Vector2, radius: float, targets: Array[EnemyB
 	play_sfx(&"explosion", 0.8, lerpf(-9.0, -4.0, weight))
 
 
-## A crown of ice bursts out of the floor all the way to the edge of the nova.
-func trigger_cryo_nova(pos: Vector2, radius: float) -> void:
-	trigger_dim(0.5, 0.16)
-	trigger_screen_flash(Color(0.55, 0.9, 1.0, 0.16), 0.18)
-	_spawn_ring(pos, 12.0, radius, 0.3, COLOR_ICE, 10.0)
-	_spawn_ring(pos, 6.0, radius * 0.7, 0.24, COLOR_WHITE, 4.0)
-	_spawn_spike_ring(pos, radius * 0.56, 14, radius * 0.44, 0.5)
-	_spawn_spike_ring(pos, radius * 0.24, 8, radius * 0.3, 0.38)
-	_spawn_triangle_shards(pos, 14, 300.0, 640.0, 0.4, COLOR_ICE, 9.0)
-	trigger_screen_shake(8.0)
-	trigger_zoom_punch(1.04, 0.18)
+## A white star snaps open with one long point per shot.
+func trigger_starburst(pos: Vector2, aim: Vector2, count: int, color: Color) -> void:
+	trigger_dim(0.5, 0.14)
+	_spawn_burst(pos, aim, 92.0, color, 0.15)
+	_spawn_burst(pos, aim, 58.0, COLOR_WHITE, 0.12)
+	_spawn_ring(pos, 20.0, 260.0, 0.24, color, 11.0)
+	for i: int in count:
+		_spawn_spark_burst(pos, aim.rotated(TAU * float(i) / float(count)), 1, 900.0, 1300.0, 0.2, COLOR_WHITE, 0.02, 52.0)
+	trigger_hitstop(35.0)
+	trigger_screen_shake(9.0)
+	trigger_zoom_punch(1.05, 0.18)
 	_duck(-7.0)
-	play_impact_sfx(&"cryo_nova", _vfx_rng.randf_range(0.97, 1.04), -1.0)
+	play_impact_sfx(&"starburst", _vfx_rng.randf_range(0.97, 1.04), -1.0)
 
 
-func trigger_ice_shatter(pos: Vector2, radius: float) -> void:
-	_spawn_burst(pos, Vector2.ZERO, 34.0, COLOR_ICE)
-	_spawn_ring(pos, 14.0, radius, 0.2, COLOR_ICE, 7.0)
-	_spawn_spike_ring(pos, 10.0, 6, radius * 0.62, 0.3)
-	_spawn_triangle_shards(pos, 5, 260.0, 500.0, 0.3, COLOR_WHITE, 9.0)
-	trigger_screen_shake(4.0)
-	_play_chain_sfx(&"ice_shatter", -4.0)
+func trigger_ball_launched(pos: Vector2, direction: Vector2, color: Color) -> void:
+	_spawn_burst(pos, direction, 84.0, color, 0.16)
+	_spawn_burst(pos, direction, 48.0, COLOR_WHITE, 0.12)
+	_spawn_ring(pos, 18.0, 170.0, 0.26, color, 11.0)
+	_spawn_triangle_shards(pos, 9, 260.0, 560.0, 0.36, color, 12.0)
+	trigger_hitstop(40.0)
+	trigger_screen_shake(10.0, direction)
+	trigger_zoom_punch(1.05, 0.2)
+	_duck(-8.0)
+	play_impact_sfx(&"ball_launch", _vfx_rng.randf_range(0.96, 1.04), 0.0)
+
+
+func trigger_ball_hit(pos: Vector2, direction: Vector2, color: Color) -> void:
+	_spawn_burst(pos, direction, 38.0, color, 0.13)
+	_spawn_burst(pos, direction, 22.0, COLOR_WHITE)
+	_spawn_spark_burst(pos, direction, 4, 420.0, 820.0, 0.18, COLOR_WHITE, 0.6, 26.0)
+	trigger_screen_shake(4.0, direction)
+	_play_chain_sfx(&"ball_hit", -4.0)
+
+
+func trigger_ball_bounced(pos: Vector2, normal: Vector2, color: Color) -> void:
+	_spawn_burst(pos, normal, 46.0, COLOR_WHITE, 0.13)
+	_spawn_spark_burst(pos, normal, 8, 300.0, 720.0, 0.24, color, 1.1, 26.0)
+	trigger_screen_shake(7.0, normal)
+	play_sfx(&"ball_hit", 0.62, -2.0)
+
+
+func trigger_ball_broke(pos: Vector2, radius: float, color: Color) -> void:
+	_spawn_burst(pos, Vector2.ZERO, radius * 1.8, color, 0.14)
+	_spawn_triangle_shards(pos, 8, 200.0, 480.0, 0.4, COLOR_WHITE, 11.0)
+	play_sfx(&"ball_hit", 0.8, -5.0)
 
 
 func trigger_shrapnel(pos: Vector2, direction: Vector2, reach: float, half_cone: float, is_buzzsaw: bool) -> void:
@@ -535,14 +555,15 @@ func _play_signature(id: StringName, pos: Vector2, color: Color, count: int) -> 
 				_spawn_burst(tip, dir, 18.0, COLOR_WHITE)
 			&"wildfire":
 				_spawn_flames(pos + dir * 74.0, 4, 20.0)
-			&"cryo_vent":
-				_spawn_spike(pos + dir * 30.0, dir, 130.0, 15.0, 0.5, COLOR_ICE)
+			&"starburst":
+				_spawn_spark_burst(pos, dir, 2, 900.0, 1300.0, 0.28, COLOR_WHITE, 0.03, 60.0)
 			&"volatile_shells":
 				_spawn_burst(pos + dir * 104.0, dir, 42.0, color, 0.16)
 			&"shrapnel_burst":
 				_spawn_saw(pos, dir * 760.0)
-			&"singularity":
-				_spawn_ring(tip, 60.0, 4.0, 0.34, color, 7.0)
+			&"wrecking_ball":
+				_spawn_burst(tip, dir, 40.0, color, 0.16)
+				_spawn_triangle_shards(tip, 2, 200.0, 420.0, 0.3, COLOR_WHITE, 11.0)
 			_:
 				_spawn_spark_burst(pos, dir, 3, 500.0, 1000.0, 0.3, color, 0.1, 44.0)
 
@@ -640,32 +661,6 @@ func trigger_thunderclap(pos: Vector2, radius: float, color: Color, victims: Arr
 	trigger_zoom_punch(1.06, 0.24)
 	_duck(-12.0)
 	play_impact_sfx(&"thunderclap", _vfx_rng.randf_range(0.95, 1.05), 0.5)
-
-
-func trigger_well_opened(pos: Vector2, radius: float, color: Color) -> void:
-	trigger_dim(0.78, GravityWell.PULL_DURATION, true)
-	_spawn_ring(pos, radius, 24.0, 0.46, color, 9.0)
-	_spawn_ring(pos, radius * 0.7, 14.0, 0.34, COLOR_WHITE, 4.0)
-	_duck(-5.0)
-	play_impact_sfx(&"well_open", 1.0, -2.0)
-
-
-func trigger_well_burst(pos: Vector2, radius: float, color: Color, is_solar: bool) -> void:
-	_spawn_burst(pos, Vector2.RIGHT, radius * 0.95, color, 0.2)
-	_spawn_burst(pos, Vector2.RIGHT, radius * 0.55, COLOR_WHITE, 0.16)
-	_spawn_ring(pos, 20.0, radius, 0.22, COLOR_WHITE, 15.0)
-	_spawn_ring(pos, 10.0, radius * 1.6, 0.38, color, 9.0)
-	_spawn_spark_burst(pos, Vector2.RIGHT, 14, 700.0, 1400.0, 0.3, color, PI, 46.0)
-	_spawn_triangle_shards(pos, 12, 260.0, 620.0, 0.42, color, 13.0)
-	if is_solar:
-		for i: int in 8:
-			_spawn_flames(pos + Vector2.from_angle(TAU * float(i) / 8.0) * radius * 0.6, 3, 30.0)
-	trigger_hitstop(65.0)
-	trigger_impact_frame(pos, 2, color.lerp(COLOR_WHITE, 0.3))
-	trigger_screen_shake(19.0)
-	trigger_zoom_punch(1.08, 0.28)
-	_duck(-13.0)
-	play_impact_sfx(&"well_burst", 1.0, 1.0)
 
 
 ## Darkens the arena floor under the fighters. Long chains cannot make it flicker, because only
@@ -1117,9 +1112,6 @@ func _on_enemy_died(enemy: Node, archetype: StringName, pos: Vector2, _base_poin
 			is_special = true
 
 	var color: Color = _archetype_color(archetype)
-	# A frozen body breaks into ice.
-	if enemy is EnemyBase and (enemy as EnemyBase).freeze_timer > 0.0:
-		color = COLOR_ICE
 	var od_ratio: float = clampf((RunState.overdrive_multiplier - 1.0) / 4.0, 0.0, 1.0)
 	if is_special:
 		trigger_hitstop(40.0)
@@ -1151,8 +1143,6 @@ func _spawn_kill_burst(enemy: EnemyBase, pos: Vector2) -> void:
 	if enemy != null and enemy.burn_timer > 0.0:
 		_spawn_burst(pos, Vector2.UP, 27.0, COLOR_FIRE, 0.13)
 		_spawn_flames(pos, 4, 25.0)
-	elif enemy != null and enemy.freeze_timer > 0.0:
-		_spawn_burst(pos, direction, 25.0, COLOR_ICE, 0.13)
 	elif enemy != null and enemy.wired_timer > 0.0:
 		_spawn_burst(pos, direction, 25.0, COLOR_CYAN, 0.13)
 	else:
@@ -1371,11 +1361,10 @@ func _update_camera_fx(real_delta: float) -> void:
 
 func _update_vfx(delta: float) -> void:
 	if _rings.is_empty() and _shards.is_empty() and _telegraphs.is_empty() and _arcs.is_empty() \
-			and _bursts.is_empty() and _spikes.is_empty():
+			and _bursts.is_empty():
 		return
 	_age_out(_bursts, delta)
 	_age_out(_arcs, delta)
-	_age_out(_spikes, delta)
 	_update_telegraphs(delta)
 
 	var i: int = _rings.size() - 1
@@ -1506,7 +1495,6 @@ func _clear_world_fx() -> void:
 	_telegraphs.clear()
 	_arcs.clear()
 	_bursts.clear()
-	_spikes.clear()
 	_dim_strength = 0.0
 	_dim_hold = 0.0
 	_debris_points.clear()
@@ -1582,21 +1570,6 @@ func _spawn_saw(pos: Vector2, velocity: Vector2) -> void:
 		"kind": 4, "pos": pos, "vel": velocity, "rot": 0.0, "spin": 42.0,
 		"age": 0.0, "life": 0.42, "color": COLOR_SHRAPNEL, "size": 21.0,
 	})
-	_vfx_drawer.queue_redraw()
-
-
-func _spawn_spike_ring(pos: Vector2, inner: float, count: int, length: float, life: float) -> void:
-	var turn: float = _vfx_rng.randf() * TAU
-	for i: int in count:
-		var dir: Vector2 = Vector2.from_angle(turn + TAU * (float(i) + _vfx_rng.randf_range(-0.3, 0.3)) / float(count))
-		_spawn_spike(pos + dir * inner, dir, length * _vfx_rng.randf_range(0.65, 1.1), length * 0.13, life * _vfx_rng.randf_range(0.8, 1.15), COLOR_ICE)
-
-
-## A crystal that stabs out of the floor, holds, then snaps back.
-func _spawn_spike(pos: Vector2, direction: Vector2, length: float, width: float, life: float, color: Color) -> void:
-	if _spikes.size() >= MAX_SPIKES:
-		_spikes.remove_at(0)
-	_spikes.append({"pos": pos, "dir": direction, "length": length, "width": maxf(width, 5.0), "age": 0.0, "life": life, "color": color})
 	_vfx_drawer.queue_redraw()
 
 
@@ -1772,9 +1745,6 @@ func _on_draw_vfx() -> void:
 		var width: float = maxf(float(ring["width"]) * (1.0 - t) * (1.0 - t), 0.8)
 		_vfx_drawer.draw_arc(ring["pos"] as Vector2, radius, 0.0, TAU, 36, ring["color"] as Color, width)
 
-	for spike: Dictionary in _spikes:
-		_draw_spike(spike)
-
 	# Every bolt flickers through two shapes.
 	for arc: Dictionary in _arcs:
 		var pose: int = 0 if float(arc["age"]) < float(arc["life"]) * 0.4 else 1
@@ -1854,20 +1824,6 @@ func _batch_shape(points: PackedVector2Array, color: Color) -> void:
 	colors.fill(color)
 	_batch_points.append_array(points)
 	_batch_colors.append_array(colors)
-
-
-func _draw_spike(spike: Dictionary) -> void:
-	var age: float = spike["age"]
-	var left: float = float(spike["life"]) - age
-	var grow: float = minf(minf(age / 0.05, left / 0.1), 1.0)
-	var at: Vector2 = spike["pos"]
-	var dir: Vector2 = spike["dir"]
-	var tip: Vector2 = at + dir * float(spike["length"]) * grow
-	var side: Vector2 = dir.orthogonal() * float(spike["width"])
-	var color: Color = spike["color"]
-	_batch_triangle(at - side * 1.35, at + side * 1.35, tip + dir * 7.0, INK)
-	_batch_triangle(at - side, at, tip, COLOR_WHITE)
-	_batch_triangle(at, at + side, tip, color.darkened(0.22))
 
 
 ## Two held poses: a full star with an ink outline, then a small bare one.
